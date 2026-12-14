@@ -63,6 +63,14 @@ export function createOAuthPlugin(providers: Record<string, OAuthProvider>): OAu
                 state: state,
             });
 
+            if (provider.scopes.length > 0) {
+                params.set("scope", provider.scopes.join(" "));
+            }
+
+            if (provider.redirectUri) {
+                params.set("redirect_uri", provider.redirectUri);
+            }
+
             return `${provider.authorizeUrl}?${params.toString()}`;
         },
 
@@ -91,21 +99,29 @@ export function createOAuthPlugin(providers: Record<string, OAuthProvider>): OAu
                 headers: {
                     "Content-Type": "application/x-www-form-urlencoded",
                     Accept: "application/json",
+                    "User-Agent": "rin",
                 },
                 body: params.toString(),
             });
 
             if (!response.ok) {
-                throw new Error(`Failed to exchange code for token: ${response.statusText}`);
+                throw new Error(`Failed to exchange code for token: ${response.status} ${response.statusText}`);
             }
 
             const data = await response.json() as {
-                access_token: string;
+                access_token?: string;
                 token_type?: string;
                 scope?: string;
                 expires_in?: number;
                 refresh_token?: string;
+                error?: string;
+                error_description?: string;
             };
+
+            if (data.error || !data.access_token) {
+                const detail = data.error_description || data.error || "missing access_token";
+                throw new Error(`Failed to exchange code for token: ${detail}`);
+            }
 
             return {
                 accessToken: data.access_token,

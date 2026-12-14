@@ -111,8 +111,14 @@ export function UserService(): Hono {
         }
 
         // Exchange code for access token
-        const gh_token = await profileAsync(c, 'user_oauth_authorize', () => oauth2.authorize("GitHub", query.code));
-        if (!gh_token) {
+        let gh_token: { accessToken?: string } | null | undefined;
+        try {
+            gh_token = await profileAsync(c, 'user_oauth_authorize', () => oauth2.authorize("GitHub", query.code));
+        } catch (err) {
+            const detail = err instanceof Error ? err.message : String(err);
+            throw new BadRequestError(`Failed to authorize with GitHub: ${detail}`);
+        }
+        if (!gh_token || !gh_token.accessToken) {
             throw new BadRequestError('Failed to authorize with GitHub');
         }
 
@@ -120,14 +126,16 @@ export function UserService(): Hono {
         const response = await profileAsync(c, 'user_github_fetch', () => fetch("https://api.github.com/user", {
             headers: {
                 Authorization: `Bearer ${gh_token.accessToken}`,
-                Accept: "application/json",
+                Accept: "application/vnd.github+json",
+                "X-GitHub-Api-Version": "2022-11-28",
                 "User-Agent": "rin"
             },
         }));
 
-        const user: any = await profileAsync(c, 'user_github_parse', () => response.json());
+        const user: any = await profileAsync(c, 'user_github_parse', () => response.json().catch(() => null));
         if (!response.ok || !user?.id || !user?.login) {
-            throw new BadRequestError('Failed to fetch GitHub user profile');
+            const detail = user?.message || response.statusText || 'invalid profile payload';
+            throw new BadRequestError(`Failed to fetch GitHub user profile (${response.status}: ${detail})`);
         }
         const profile: {
             openid: string;
