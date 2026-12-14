@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, mock } from "bun:test";
 import { ConfigWrapper } from "../../../../state/config";
 import { ClientConfigContext, defaultClientConfig } from "../../../../state/config";
 import type { Profile } from "../../../../state/profile";
-import { UserAvatar } from "../action-buttons";
+import { HeaderActions, UserAvatar } from "../action-buttons";
 
 mock.module("react-i18next", () => ({
   useTranslation: () => ({
@@ -75,5 +75,45 @@ describe("UserAvatar", () => {
     });
 
     expect(within(container).getByRole("button", { name: "profile.title" }).isConnected).toBe(true);
+  });
+});
+
+function renderHeaderActions(profile: Profile | null) {
+  const config = new ConfigWrapper({ "login.enabled": true }, defaultClientConfig);
+
+  return render(
+    <ClientConfigContext.Provider value={config}>
+      <HeaderActions profile={profile} />
+    </ClientConfigContext.Provider>,
+  );
+}
+
+describe("HeaderActions", () => {
+  it("shows the write button for admins", () => {
+    const { container } = renderHeaderActions({
+      id: 1,
+      avatar: "",
+      permission: true,
+      name: "admin",
+    });
+
+    expect(within(container).getByRole("button", { name: "writing" }).isConnected).toBe(true);
+  });
+
+  it("hides the write button for visitors", () => {
+    const { container } = renderHeaderActions(null);
+
+    expect(within(container).queryByRole("button", { name: "writing" })).toBeNull();
+  });
+
+  it("hides the write button for signed-in non-admin users", () => {
+    const { container } = renderHeaderActions({
+      id: 1,
+      avatar: "",
+      permission: false,
+      name: "member",
+    });
+
+    expect(within(container).queryByRole("button", { name: "writing" })).toBeNull();
   });
 });

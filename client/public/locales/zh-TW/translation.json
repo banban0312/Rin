@@ -563,6 +563,7 @@
   "visible": {
     "self_only": "僅自己可見"
   },
+  "write_new": "新增文章",
   "writing": "寫作",
   "year$year": "{{year}} 年",
   "profile": {

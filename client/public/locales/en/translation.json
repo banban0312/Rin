@@ -563,6 +563,7 @@
   "visible": {
     "self_only": "Visible to self only"
   },
+  "write_new": "New article",
   "writing": "Writing",
   "year$year": "{{year}}",
   "profile": {

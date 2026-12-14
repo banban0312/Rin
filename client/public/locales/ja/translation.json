@@ -554,6 +554,7 @@
   "visible": {
     "self_only": "自分のみ可視"
   },
+  "write_new": "新規記事",
   "writing": "執筆",
   "year$year": "{{year}} 年",
   "profile": {

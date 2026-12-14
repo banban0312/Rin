@@ -25,10 +25,33 @@ export function HeaderActions({
 }) {
   return (
     <div className={className}>
+      {profile?.permission ? <WriteButton plain={plain} /> : null}
       <SearchButton plain={plain} />
       <LanguageSwitch plain={plain} popoverUp={popoverUp} />
       <UserAvatar profile={profile} plain={plain} popoverUp={popoverUp} />
     </div>
+  );
+}
+
+export function WriteButton({ className, plain = false }: { className?: string; plain?: boolean }) {
+  const { t } = useTranslation();
+  const [, setLocation] = useLocation();
+  const label = t("writing");
+
+  return (
+    <button
+      onClick={() => setLocation("/admin/writing")}
+      title={label}
+      aria-label={label}
+      className={
+        (className ? `${className} ` : "") +
+        (plain
+          ? "flex aspect-[1] items-center justify-center px-1.5 text-neutral-500 transition-colors hover:text-neutral-900 dark:text-neutral-400 dark:hover:text-neutral-100"
+          : "flex rounded-full border dark:border-neutral-600 px-2 bg-w aspect-[1] items-center justify-center t-primary bg-button")
+      }
+    >
+      <i className="ri-quill-pen-line" />
+    </button>
   );
 }
 

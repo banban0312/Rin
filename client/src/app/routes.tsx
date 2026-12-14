@@ -3,6 +3,7 @@ import { useContext } from "react";
 import type { DefaultParams, PathPattern } from "wouter";
 import { Route, Switch } from "wouter";
 import { AdminLayout } from "../components/admin-layout";
+import { FloatingWriteButton } from "../components/floating-write-button";
 import Footer from "../components/footer";
 import { Header } from "../components/header";
 import { Padding } from "../components/padding";
@@ -159,12 +160,17 @@ function AppRoute({
         const resolvedContent = typeof content === "function" ? content(params) : content;
         const layoutDefinition = getHeaderLayoutDefinition(siteConfig.headerLayout);
 
-        return layoutDefinition.renderRouteShell({
-          header: <Header>{headerComponent}</Header>,
-          content: <Padding className={paddingClassName}>{resolvedContent}</Padding>,
-          footer: <Footer />,
-          paddingClassName,
-        });
+        return (
+          <>
+            {layoutDefinition.renderRouteShell({
+              header: <Header>{headerComponent}</Header>,
+              content: <Padding className={paddingClassName}>{resolvedContent}</Padding>,
+              footer: <Footer />,
+              paddingClassName,
+            })}
+            <FloatingWriteButton />
+          </>
+        );
       }}
     </Route>
   );
