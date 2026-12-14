@@ -126,15 +126,18 @@ export function UserService(): Hono {
         }));
 
         const user: any = await profileAsync(c, 'user_github_parse', () => response.json());
+        if (!response.ok || !user?.id || !user?.login) {
+            throw new BadRequestError('Failed to fetch GitHub user profile');
+        }
         const profile: {
             openid: string;
             username: string;
-            avatar: string;
+            avatar: string | null;
             permission: number | null;
         } = {
-            openid: user.id,
+            openid: String(user.id),
             username: user.name || user.login,
-            avatar: user.avatar_url,
+            avatar: user.avatar_url ?? null,
             permission: 0
         };
 
