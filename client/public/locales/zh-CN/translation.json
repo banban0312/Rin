@@ -134,6 +134,9 @@
   "draft_bin": "草稿箱",
   "edit": "编辑",
   "markdown_editor": {
+    "import": {
+      "failed": "导入 Markdown 文件失败"
+    },
     "placeholder": {
       "bold": "加粗文字",
       "code": "代码",

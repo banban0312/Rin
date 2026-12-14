@@ -38,6 +38,22 @@ function positionAfterText(startLineNumber: number, startColumn: number, text: s
   };
 }
 
+const MARKDOWN_FILE_EXTENSION = /\.(md|markdown|mdown|mkd|mdx)$/i;
+
+/** Whether a dropped/pasted file should be imported as Markdown text instead of an image. */
+export function isMarkdownFile(file: { name?: string; type?: string }): boolean {
+  if (MARKDOWN_FILE_EXTENSION.test(file.name ?? "")) {
+    return true;
+  }
+  const type = (file.type ?? "").toLowerCase();
+  return type === "text/markdown" || type === "text/x-markdown";
+}
+
+/** Normalize line endings and collapse trailing blank lines for Markdown import. */
+export function normalizeImportedMarkdown(text: string): string {
+  return text.replace(/\r\n?/g, "\n").replace(/\n+$/, "");
+}
+
 function MarkdownToolButton({
   label,
   icon,
@@ -94,6 +110,38 @@ export function MarkdownEditor({ content, setContent, placeholder = "> Write you
     } catch (error) {
       console.error(error);
       showAlert(error instanceof Error ? error.message : t("upload.failed"));
+    }
+  }
+
+  async function insertMarkdownFile(
+    file: File,
+    range: Selection,
+    showAlert: (msg: string) => void,
+  ) {
+    const editorInstance = editorRef.current;
+    if (!editorInstance) return;
+
+    try {
+      const text = normalizeImportedMarkdown(await file.text());
+      const model = editorInstance.getModel();
+      const isEmptyDocument = !model || model.getValue().trim().length === 0;
+      // Keep an empty document pristine; otherwise guarantee a single trailing
+      // newline so following content is never merged into the imported file.
+      const insertedText = isEmptyDocument ? text : `${text}\n`;
+
+      editorInstance.executeEdits("markdown-import", [{
+        range,
+        text: insertedText,
+        forceMoveMarkers: true,
+      }]);
+      setContent(editorInstance.getValue());
+
+      const position = positionAfterText(range.startLineNumber, range.startColumn, insertedText);
+      editorInstance.setPosition(position);
+      editorInstance.focus();
+    } catch (error) {
+      console.error(error);
+      showAlert(error instanceof Error ? error.message : t("markdown_editor.import.failed"));
     }
   }
 
@@ -436,14 +484,18 @@ export function MarkdownEditor({ content, setContent, placeholder = "> Write you
               e.preventDefault();
               const editor = editorRef.current;
               if (!editor) return;
+              const selection = editor.getSelection();
+              if (!selection) return;
               for (let i = 0; i < e.dataTransfer.files.length; i++) {
-                const selection = editor.getSelection();
-                if (!selection) return;
                 const file = e.dataTransfer.files[i];
-                setUploading(true);
-                void insertImage(file, selection, showAlert).finally(() => {
-                  setUploading(false);
-                });
+                if (isMarkdownFile(file)) {
+                  void insertMarkdownFile(file, selection, showAlert);
+                } else {
+                  setUploading(true);
+                  void insertImage(file, selection, showAlert).finally(() => {
+                    setUploading(false);
+                  });
+                }
               }
             }}
             onPaste={handlePaste}

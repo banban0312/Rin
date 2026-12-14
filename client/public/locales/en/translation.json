@@ -134,6 +134,9 @@
   "draft_bin": "Draft Bin",
   "edit": "Edit",
   "markdown_editor": {
+    "import": {
+      "failed": "Failed to import Markdown file"
+    },
     "placeholder": {
       "bold": "bold text",
       "code": "code",

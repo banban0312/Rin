@@ -134,6 +134,9 @@
   "draft_bin": "下書き",
   "edit": "編集",
   "markdown_editor": {
+    "import": {
+      "failed": "Markdown ファイルのインポートに失敗しました"
+    },
     "placeholder": {
       "bold": "太字テキスト",
       "code": "コード",
