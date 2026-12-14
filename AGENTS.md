@@ -1,5 +1,46 @@
 # AGENTS.md - Rin Project Guidelines
 
+本仓库是 banban 的个人博客（Rin，Cloudflare Workers + D1 + R2），线上地址 https://zebra.banban0312.workers.dev ，仓库 banban0312/Rin（fork 自 openRin/Rin，upstream 为官方仓库，本地克隆在 E:\program\Rin）。
+
+## 本地开发约定（优先级最高）
+
+### 部署机制
+- 推送到 main 分支会自动触发 GitHub Actions：Build 成功后自动 Deploy，几分钟后线上博客更新。没有手动确认环节，推 main = 上线。
+- 推送到其他分支不会部署，线上不受影响。
+- 提 Pull Request 到 main 只跑 Build 检查，不部署。
+- 改了 GitHub Secrets / Variables 后需要手动跑一次 Actions 的 Build 才会生效。
+
+### 分支开发习惯
+- 优先在新分支开发，不要直接在 main 上改。main 只用来合并已验证的功能和紧急修复。
+- 每次开始做新功能时，先向用户提问：是沿用某一个已有分支继续开发，还是开一个新分支？等用户确认后再动手，不要自作主张。
+- 开新分支时命名要有意义，如 mod/ui、feat/md-import、fix/oauth。
+- 功能在本地验证通过（bun run test + bun run check + 本地运行）后再合并到 main 推送；合并前先 git pull origin main 避免冲突。
+- 改动尽量集中、少动上游核心文件，方便以后 git fetch upstream 合并官方更新。
+
+### 浏览器操作交给 Muse（奶蛙）
+- 本地 agent 没有浏览器。遇到需要浏览器里完成的操作，不要自己硬凑，也不要让用户手动点，而是整理成一段清晰的任务说明交给 Muse（奶蛙，用户在 Muse 里对话的个人 agent，它能在用户已登录的 Chrome 里操作）。
+- 适合交给 Muse 的浏览器操作包括：
+  - GitHub 网页操作：改 Secrets / Variables、触发 Actions、建 OAuth App、改仓库设置
+  - Cloudflare 控制台操作：Workers / D1 / R2 设置、查看日志、绑定域名、D1 数据库查询与数据修正
+  - 博客后台操作：站点设置、个人资料、发布/修改文章
+  - 任何需要登录态的网页配置、核对线上页面实际效果
+- 交给 Muse 的任务说明要写清：
+  - 目标和背景（为什么做）
+  - 具体步骤和要填的值（涉及密钥时只说去哪里复制，不要把密钥写进说明或聊天）
+  - 完成标准（怎么算成功）和停止条件（遇到密码、验证码、付款就停下来报告）
+  - 哪些东西不要动
+- 以下操作属于用户本人，不要交给任何 agent：输入密码、扫码、实名认证、绑定银行卡、付款、点击 OAuth 授权同意。
+
+### 安全约定
+- 密钥（API Token、Client Secret、JWT_SECRET、管理员密码）只存在于 GitHub Secrets / Cloudflare，不进代码、不进聊天、不进提交记录。
+- 博客数据在云端 D1 数据库（文章、评论、用户），本地仓库只有程序代码。改数据库前先说明影响，逐条执行并验证。
+- 管理员账号已合并为一个：密码登录和 GitHub 登录是同一个管理员（昵称 banban，暹罗猫头像），GitHub 登录不再覆盖昵称/头像，不要再新建用户或改 users 表的 openid 绑定。
+
+### 项目现状备忘
+- Worker 名 zebra，账号子域 banban0312；R2 桶 rin-images（图片上传）；D1 数据库 rin。
+- 已配置：GitHub 一键登录、RSS、关于页（/about）、昵称 banban、每页 10 篇、博客简介「人除生死无大事」。
+- 待魔改方向：写作入口便利化（导航栏常驻写作按钮、悬浮 +）、.md 文件拖拽导入、SVG 上传、顶部背景图/主题色、PWA、评论 Turnstile 防刷。
+
 ## Build Commands
 
 ```bash
