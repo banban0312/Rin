@@ -158,7 +158,7 @@ export function UserService(): Hono {
 
         if (existingUser) {
             profile.permission = existingUser.permission;
-            await profileAsync(c, 'user_existing_update', () => db.update(users).set(profile).where(eq(users.id, existingUser.id)));
+            // Keep existing username/avatar; do not overwrite personalization on GitHub login.
             authToken = await profileAsync(c, 'user_existing_token', () => jwt.sign({ id: existingUser.id }));
             setJWTCookie(c, authToken);
             // Store token in cookie for frontend to read (not HttpOnly)
