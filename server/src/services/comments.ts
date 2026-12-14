@@ -4,6 +4,7 @@ import { and, desc, eq } from "drizzle-orm";
 import { comments, feeds, users } from "../db/schema";
 import { profileAsync } from "../core/server-timing";
 import { notify } from "../utils/webhook";
+import { requestRemoteIp, verifyTurnstileToken } from "../utils/turnstile";
 import { resolveWebhookConfig } from "./config-helpers";
 
 export function CommentService(): Hono {
@@ -116,6 +117,22 @@ export function CommentService(): Hono {
         // 游客评论
         if (!guestName || !guestName.trim()) {
             return c.text('Guest name is required', 400);
+        }
+
+        // Turnstile 防刷：仅在配置了密钥时启用（opt-in），登录用户与管理员豁免
+        const turnstileSecret = (env.TURNSTILE_SECRET_KEY ?? '').trim();
+        if (turnstileSecret) {
+            const turnstileToken = typeof body.turnstileToken === 'string' ? body.turnstileToken.trim() : '';
+            if (!turnstileToken) {
+                return c.text('Turnstile verification required', 403);
+            }
+            const verification = await profileAsync(c, 'comment_create_turnstile', () =>
+                verifyTurnstileToken(turnstileToken, turnstileSecret, requestRemoteIp(c.req.raw)),
+            );
+            if (!verification.success) {
+                console.warn('Turnstile verification failed for guest comment', verification.errorCodes);
+                return c.text('Turnstile verification failed', 403);
+            }
         }
 
         await db.insert(comments).values({

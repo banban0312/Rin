@@ -103,7 +103,9 @@
     "guest_name_required": "Guest name is required",
     "guest_name_placeholder": "Name (required)",
     "guest_email_placeholder": "Email (optional)",
-    "guest_website_placeholder": "Website (optional)"
+    "guest_website_placeholder": "Website (optional)",
+    "turnstile_required": "Please complete the human verification first",
+    "turnstile_failed": "Human verification failed, please try again"
   },
   "comparison": "Comparison",
   "confirm": "Confirm",
@@ -519,6 +521,11 @@
         "teal": "Teal",
         "orange": "Orange"
       }
+    },
+    "turnstile": {
+      "title": "Comment human verification (Turnstile)",
+      "desc": "Enter your Cloudflare Turnstile Site Key to require human verification for guest comments. TURNSTILE_SECRET_KEY must also be configured on the server to take effect; leave empty to disable",
+      "placeholder": "Site Key"
     },
     "rss": {
       "desc": "Enable RSS subscription link at the site footer",

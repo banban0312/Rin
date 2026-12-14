@@ -103,7 +103,9 @@
     "guest_name_required": "ゲスト名は必須です",
     "guest_name_placeholder": "名前（必須）",
     "guest_email_placeholder": "メール（任意）",
-    "guest_website_placeholder": "ウェブサイト（任意）"
+    "guest_website_placeholder": "ウェブサイト（任意）",
+    "turnstile_required": "先に人間確認を完了してください",
+    "turnstile_failed": "人間確認に失敗しました。もう一度お試しください"
   },
   "comparison": "対比",
   "confirm": "確認",
@@ -510,6 +512,11 @@
         "teal": "ティール",
         "orange": "オレンジ"
       }
+    },
+    "turnstile": {
+      "title": "コメント人間確認（Turnstile）",
+      "desc": "Cloudflare Turnstile の Site Key を入力すると、ゲストのコメントに人間確認が必要になります。サーバー側に TURNSTILE_SECRET_KEY の設定も必要です。空欄で無効",
+      "placeholder": "Site Key"
     },
     "rss": {
       "desc": "サイトフッターにRSS購読リンクを有効にする",

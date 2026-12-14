@@ -18,6 +18,7 @@ import { siteName } from "../utils/constants";
 import { timeago } from "../utils/timeago";
 import { Button } from "../components/button";
 import { Tips } from "../components/tips";
+import { resetTurnstileWidgets, TurnstileWidget } from "../components/turnstile";
 import mermaid from "mermaid";
 import { AdjacentSection } from "../components/adjacent_feed.tsx";
 import { stripImageUrlMetadata } from "../utils/image-upload";
@@ -364,6 +365,7 @@ function CommentInput({
   const [guestEmail, setGuestEmail] = useState("");
   const [guestWebsite, setGuestWebsite] = useState("");
   const [error, setError] = useState("");
+  const [turnstileToken, setTurnstileToken] = useState("");
   const { showAlert, AlertUI } = useAlert();
   const profile = useContext(ProfileContext);
   const [, setLocation] = useLocation();
@@ -371,10 +373,15 @@ function CommentInput({
   // guest comments enabled by default; admin can disable via client config `comment.guest.enabled=false`
   const rawGuest = config.get('comment.guest.enabled');
   const guestEnabled = rawGuest !== false && rawGuest !== 'false';
+  // Turnstile widget site key (public); server-side enforcement uses TURNSTILE_SECRET_KEY
+  const turnstileSiteKey = String(config.get('turnstile.site_key') ?? '').trim();
+  const turnstileEnabled = !profile && guestEnabled && Boolean(turnstileSiteKey);
   function errorHumanize(error: string) {
     if (error === "Unauthorized") return t("login.required");
     else if (error === "Content is required") return t("comment.empty");
     else if (error === "Guest name is required") return t("comment.guest_name_required");
+    else if (error === "Turnstile verification required") return t("comment.turnstile_required");
+    else if (error === "Turnstile verification failed") return t("comment.turnstile_failed");
     return error;
   }
   function submit() {
@@ -397,22 +404,31 @@ function CommentInput({
         setError(t("comment.guest_name_required"));
         return;
       }
+      if (turnstileEnabled && !turnstileToken) {
+        setError(t("comment.turnstile_required"));
+        return;
+      }
       client.comment
         .create(parseInt(id), {
           content,
           guestName: guestName.trim(),
           guestEmail: guestEmail.trim() || undefined,
           guestWebsite: guestWebsite.trim() || undefined,
+          ...(turnstileEnabled ? { turnstileToken } : {}),
         })
         .then(({ error }) => {
           if (error) {
             setError(errorHumanize(error.value as string));
+            resetTurnstileWidgets();
+            setTurnstileToken("");
           } else {
             setContent("");
             setGuestName("");
             setGuestEmail("");
             setGuestWebsite("");
+            setTurnstileToken("");
             setError("");
+            resetTurnstileWidgets();
             showAlert(t("comment.success"), () => {
               onRefresh();
             });
@@ -470,6 +486,11 @@ function CommentInput({
           value={content}
           onChange={(e) => setContent(e.target.value)}
         />
+        {turnstileEnabled ? (
+          <div className="mt-3 w-full">
+            <TurnstileWidget siteKey={turnstileSiteKey} onTokenChange={setTurnstileToken} />
+          </div>
+        ) : null}
         <button
           className="mt-4 bg-theme text-white px-4 py-2 rounded-full"
           onClick={submit}

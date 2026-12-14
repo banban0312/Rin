@@ -190,6 +190,8 @@ export interface CreateCommentRequest {
   guestEmail?: string;
   /** 游客网站（可选） */
   guestWebsite?: string;
+  /** Turnstile 人机验证令牌（服务端启用验证时游客必填） */
+  turnstileToken?: string;
 }
 
 // ============================================================================

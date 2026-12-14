@@ -103,7 +103,9 @@
     "guest_name_required": "暱稱不能為空",
     "guest_name_placeholder": "暱稱（必填）",
     "guest_email_placeholder": "郵箱（可選）",
-    "guest_website_placeholder": "網站（可選）"
+    "guest_website_placeholder": "網站（可選）",
+    "turnstile_required": "請先完成人機驗證",
+    "turnstile_failed": "人機驗證失敗，請重試"
   },
   "comparison": "比較",
   "confirm": "確認",
@@ -519,6 +521,11 @@
         "teal": "青綠",
         "orange": "橙色"
       }
+    },
+    "turnstile": {
+      "title": "留言人機驗證（Turnstile）",
+      "desc": "填入 Cloudflare Turnstile 的 Site Key 後，訪客留言需完成人機驗證。還需在服務端配置 TURNSTILE_SECRET_KEY 才會生效，留空則關閉",
+      "placeholder": "Site Key"
     },
     "rss": {
       "desc": "啟用網站底部 RSS 訂閱連結",

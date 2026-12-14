@@ -368,6 +368,113 @@ describe('CommentService', () => {
         });
     });
 
+    describe('POST /:feed - Turnstile verification', () => {
+        function mockSiteVerify(success: boolean, errorCodes?: string[]) {
+            globalThis.fetch = mock(async () =>
+                new Response(
+                    JSON.stringify({ success, ...(errorCodes ? { "error-codes": errorCodes } : {}) }),
+                    { status: 200, headers: { "Content-Type": "application/json" } },
+                ),
+            ) as unknown as typeof fetch;
+        }
+
+        function guestCommentBody(extra: Record<string, unknown> = {}) {
+            return JSON.stringify({
+                content: 'Guest with turnstile',
+                guestName: 'Visitor',
+                ...extra,
+            });
+        }
+
+        it('should reject guest comments without a token when a secret is configured', async () => {
+            (env as any).TURNSTILE_SECRET_KEY = 'test-secret';
+
+            const res = await app.request('/1', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: guestCommentBody(),
+            }, env);
+
+            expect(res.status).toBe(403);
+            expect(await res.text()).toContain('Turnstile verification required');
+            const row = sqlite.prepare(`SELECT id FROM comments WHERE guest_name = 'Visitor'`).get();
+            expect(row).toBeNull();
+        });
+
+        it('should reject guest comments when siteverify reports failure', async () => {
+            (env as any).TURNSTILE_SECRET_KEY = 'test-secret';
+            mockSiteVerify(false, ['invalid-input-response']);
+
+            const res = await app.request('/1', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: guestCommentBody({ turnstileToken: 'bad-token' }),
+            }, env);
+
+            expect(res.status).toBe(403);
+            expect(await res.text()).toContain('Turnstile verification failed');
+            const row = sqlite.prepare(`SELECT id FROM comments WHERE guest_name = 'Visitor'`).get();
+            expect(row).toBeNull();
+        });
+
+        it('should accept guest comments with a verified token', async () => {
+            (env as any).TURNSTILE_SECRET_KEY = 'test-secret';
+            mockSiteVerify(true);
+
+            const res = await app.request('/1', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: guestCommentBody({ turnstileToken: 'good-token' }),
+            }, env);
+
+            expect(res.status).toBe(200);
+            const row = sqlite.prepare(`SELECT content FROM comments WHERE guest_name = 'Visitor'`).get() as any;
+            expect(row?.content).toBe('Guest with turnstile');
+        });
+
+        it('should treat siteverify network errors as verification failures', async () => {
+            (env as any).TURNSTILE_SECRET_KEY = 'test-secret';
+            globalThis.fetch = mock(async () => {
+                throw new TypeError('network down');
+            }) as unknown as typeof fetch;
+
+            const res = await app.request('/1', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: guestCommentBody({ turnstileToken: 'any-token' }),
+            }, env);
+
+            expect(res.status).toBe(403);
+            const row = sqlite.prepare(`SELECT id FROM comments WHERE guest_name = 'Visitor'`).get();
+            expect(row).toBeNull();
+        });
+
+        it('should not require a token from signed-in users', async () => {
+            (env as any).TURNSTILE_SECRET_KEY = 'test-secret';
+
+            const res = await app.request('/1', {
+                method: 'POST',
+                headers: {
+                    'Authorization': 'Bearer mock_token_1',
+                    'Content-Type': 'application/json',
+                },
+                body: JSON.stringify({ content: 'Logged in without turnstile' }),
+            }, env);
+
+            expect(res.status).toBe(200);
+        });
+
+        it('should stay disabled when no secret is configured', async () => {
+            const res = await app.request('/1', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: guestCommentBody(),
+            }, env);
+
+            expect(res.status).toBe(200);
+        });
+    });
+
     describe('DELETE /:id - Delete comment', () => {
         it('should allow user to delete their own comment', async () => {
             const res = await app.request('/1', {

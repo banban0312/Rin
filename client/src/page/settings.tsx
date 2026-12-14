@@ -451,6 +451,16 @@ export function Settings() {
               setConfigValue("client", "comment.enabled", checked);
             }}
           />
+          <ItemInput
+            title={t("settings.turnstile.title")}
+            description={t("settings.turnstile.desc")}
+            configKeyTitle="Turnstile Site Key"
+            value={String(clientConfig.get("turnstile.site_key") ?? "")}
+            placeholder={t("settings.turnstile.placeholder")}
+            onChange={(value) => {
+              setConfigValue("client", "turnstile.site_key", value);
+            }}
+          />
           <ItemSwitch
             title={t("settings.counter.enable.title")}
             description={t("settings.counter.enable.desc")}
