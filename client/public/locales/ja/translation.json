@@ -121,6 +121,8 @@
     "title": "作成"
   },
   "created_at": "公開日",
+  "scheduled_publish": "予約公開",
+  "scheduled_hint": "{{time}} に自動公開されます。それまでは下書き状態です",
   "delete": {
     "comment": {
       "confirm": "このコメントを削除してもよろしいですか？",
@@ -178,7 +180,8 @@
   },
   "feed_card": {
     "published$time": "{{time}} に公開",
-    "updated$time": "{{time}} に更新"
+    "updated$time": "{{time}} に更新",
+    "scheduled$time": "{{time}} に予約公開"
   },
   "footer": {
     "rss": "RSS 購読リンク"

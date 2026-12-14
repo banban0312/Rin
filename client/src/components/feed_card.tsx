@@ -99,11 +99,13 @@ export type FeedCardProps = {
     hashtags?: { id: number, name: string }[];
     createdAt: Date;
     updatedAt: Date;
+    /** Unix seconds of a pending scheduled publish, otherwise null/undefined. */
+    publishAt?: number | null;
     preview?: boolean;
     variant?: FeedCardVariant;
 };
 
-export function FeedCard({ id, title, avatar, draft, listed, top, summary, hashtags, createdAt, updatedAt, preview = false, variant }: FeedCardProps) {
+export function FeedCard({ id, title, avatar, draft, listed, top, summary, hashtags, createdAt, updatedAt, publishAt, preview = false, variant }: FeedCardProps) {
     const { t } = useTranslation();
     const siteConfig = useSiteConfig();
     const safeHashtags = Array.isArray(hashtags) ? hashtags : [];
@@ -130,6 +132,11 @@ export function FeedCard({ id, title, avatar, draft, listed, top, summary, hasht
                 </p>
                 <p className={`space-x-2 ${styles.meta} ${activeVariant === "editorial" ? "mt-2" : ""}`}>
                     {draft === 1 && <span>{t("draft")}</span>}
+                    {draft === 1 && typeof publishAt === 'number' && publishAt > 0 && publishAt * 1000 > Date.now() && (
+                        <span className="text-theme" title={new Date(publishAt * 1000).toLocaleString()}>
+                            {t('feed_card.scheduled$time', { time: new Date(publishAt * 1000).toLocaleString() })}
+                        </span>
+                    )}
                     {listed === 0 && <span>{t("unlisted")}</span>}
                     {top === 1 && <span className="text-theme">{t('article.top.title')}</span>}
                 </p>

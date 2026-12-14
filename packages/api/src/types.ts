@@ -38,6 +38,8 @@ export interface Feed {
   pv: number;
   uv: number;
   top?: number;
+  /** Unix seconds when scheduled to publish, otherwise null. */
+  publishAt: number | null;
 }
 
 export interface FeedListResponse {
@@ -57,6 +59,7 @@ export interface FeedListResponse {
     updatedAt: string;
     pv: number;
     uv: number;
+    publishAt: number | null;
   }>;
   hasNext: boolean;
 }
@@ -75,6 +78,8 @@ export interface CreateFeedRequest {
   draft: boolean;
   listed: boolean;
   createdAt?: string;
+  /** Unix seconds; 0 or omitted means no scheduled publish. */
+  publishAt?: number;
   tags: string[];
 }
 
@@ -86,6 +91,11 @@ export interface UpdateFeedRequest {
   listed: boolean;
   draft?: boolean;
   createdAt?: string;
+  /**
+   * Unix seconds. Future value = (re)schedule; 0 or past value = cancel schedule;
+   * omitted = leave the existing schedule untouched.
+   */
+  publishAt?: number;
   tags?: string[];
   top?: number;
 }

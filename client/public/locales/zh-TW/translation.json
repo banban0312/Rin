@@ -121,6 +121,8 @@
     "title": "創建"
   },
   "created_at": "發布時間",
+  "scheduled_publish": "預約發布",
+  "scheduled_hint": "將於 {{time}} 自動發布，到點前文章保持草稿狀態",
   "delete": {
     "comment": {
       "confirm": "確定要刪除這則留言嗎？",
@@ -178,7 +180,8 @@
   },
   "feed_card": {
     "published$time": "{{time}} 發布",
-    "updated$time": "{{time}} 更新"
+    "updated$time": "{{time}} 更新",
+    "scheduled$time": "{{time}} 預約發布"
   },
   "footer": {
     "rss": "RSS 訂閱連結"

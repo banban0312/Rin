@@ -28,6 +28,7 @@ const createFeed = (id: number, title: string): Feed => ({
   },
   pv: 0,
   uv: 0,
+  publishAt: null,
 })
 
 const createComment = (id: number, content: string): Comment => ({
@@ -75,6 +76,7 @@ describe('API Client', () => {
             updatedAt: timestamp,
             pv: 0,
             uv: 0,
+            publishAt: null,
           },
           {
             id: 2,
@@ -87,6 +89,7 @@ describe('API Client', () => {
             updatedAt: timestamp,
             pv: 0,
             uv: 0,
+            publishAt: null,
           },
         ],
         hasNext: false,

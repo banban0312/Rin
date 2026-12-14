@@ -166,7 +166,7 @@ export function FeedService(): Hono<{
         const serverConfig = c.get('serverConfig');
         const env = c.get('env');
         const uid = c.get('uid');
-        const { title, alias, listed, content, summary, draft, tags, createdAt } = body;
+        const { title, alias, listed, content, summary, draft, tags, createdAt, publishAt } = body;
 
         const exist = await profileAsync(c, 'feed_create_existing', () => findDuplicateFeed(db, title, content));
 
@@ -180,6 +180,9 @@ export function FeedService(): Hono<{
             return c.text('User ID is required', 400);
         }
 
+        const nowSeconds = Math.floor(Date.now() / 1000);
+        const scheduled = typeof publishAt === 'number' && Number.isSafeInteger(publishAt) && publishAt > nowSeconds;
+
         const result = await profileAsync(c, 'feed_create_insert', () => insertFeed(db, {
             title,
             content,
@@ -190,7 +193,9 @@ export function FeedService(): Hono<{
             uid,
             alias,
             listed: listed ? 1 : 0,
-            draft: draft ? 1 : 0,
+            // A future publish time keeps the post as draft until the cron flips it when due.
+            draft: scheduled ? 1 : draft ? 1 : 0,
+            publishAt: scheduled ? publishAt : null,
             createdAt: date,
             updatedAt: date
         }));
@@ -201,7 +206,7 @@ export function FeedService(): Hono<{
 
         await profileAsync(c, 'feed_create_tags', () => bindTagToPost(db, result.insertedId, tags));
         await profileAsync(c, 'feed_create_ai_queue', () => syncFeedAISummaryQueueState(db, serverConfig, env, result.insertedId, {
-            draft: Boolean(draft),
+            draft: scheduled || Boolean(draft),
             updatedAt: date,
             resetSummary: true,
         }));
@@ -408,7 +413,7 @@ export function FeedService(): Hono<{
         const admin = c.get('admin');
         const uid = c.get('uid')!;
         const id = c.req.param('id');
-        const { title, listed, content, summary, alias, draft, top, tags, createdAt } = body;
+        const { title, listed, content, summary, alias, draft, top, tags, createdAt, publishAt } = body;
 
         const id_num = parseFeedId(id);
         if (id_num === null) {
@@ -424,8 +429,25 @@ export function FeedService(): Hono<{
             return c.text('Permission denied', 403);
         }
 
+        const nowSeconds = Math.floor(Date.now() / 1000);
+        const hasFutureSchedule = typeof feed.publishAt === 'number' && Number.isSafeInteger(feed.publishAt) && feed.publishAt > nowSeconds;
+        // publishAt semantics: future value = (re)schedule; 0 or past value = cancel;
+        // omitted = leave the existing schedule untouched.
+        let publishAtUpdate: number | null | undefined;
+        let scheduledNow = false;
+        if (publishAt !== undefined) {
+            if (Number.isSafeInteger(publishAt) && publishAt > nowSeconds) {
+                publishAtUpdate = publishAt;
+                scheduledNow = true;
+            } else {
+                publishAtUpdate = null;
+            }
+        }
+        // A post with a pending schedule stays draft unless the schedule is explicitly cancelled.
+        const effectiveScheduled = scheduledNow || (hasFutureSchedule && publishAtUpdate === undefined);
+
         const contentChanged = content && content !== feed.content;
-        const isDraft = draft !== undefined ? draft : (feed.draft === 1);
+        const isDraft = effectiveScheduled ? true : (draft !== undefined ? draft : (feed.draft === 1));
         const shouldQueueAISummary = (contentChanged && !isDraft) || (!isDraft && feed.draft === 1 && !feed.ai_summary);
         const updateTime = new Date();
 
@@ -439,7 +461,8 @@ export function FeedService(): Hono<{
             alias,
             top,
             listed: listed ? 1 : 0,
-            draft: draft === undefined ? undefined : draft ? 1 : 0,
+            draft: effectiveScheduled ? 1 : draft === undefined ? undefined : draft ? 1 : 0,
+            publishAt: publishAtUpdate,
             createdAt: createdAt ? new Date(createdAt) : undefined,
             updatedAt: updateTime
         }));

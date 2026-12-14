@@ -19,6 +19,8 @@ export const feedCreateSchema = t.Object({
   draft: t.Boolean(),
   listed: t.Boolean(),
   createdAt: t.Date({ optional: true }),
+  // Unix seconds for scheduled publishing; 0 or omitted means "no schedule".
+  publishAt: t.Integer({ optional: true }),
   tags: t.Array(t.String()),
 });
 
@@ -30,6 +32,9 @@ export const feedUpdateSchema = t.Object({
   listed: t.Boolean(),
   draft: t.Boolean({ optional: true }),
   createdAt: t.Date({ optional: true }),
+  // Unix seconds. Future value = (re)schedule; 0 or past value = cancel schedule;
+  // omitted = leave the existing schedule untouched.
+  publishAt: t.Integer({ optional: true }),
   tags: t.Array(t.String(), { optional: true }),
   top: t.Numeric({ optional: true }),
 });

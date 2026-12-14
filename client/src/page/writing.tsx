@@ -23,6 +23,7 @@ async function publish({
   tags,
   draft,
   createdAt,
+  publishAt,
   onCompleted,
   showAlert
 }: {
@@ -34,6 +35,8 @@ async function publish({
   draft: boolean;
   alias?: string;
   createdAt?: Date;
+  /** Unix seconds of a future scheduled publish, or 0 for no schedule. */
+  publishAt?: number;
   onCompleted?: () => void;
   showAlert: ShowAlertType;
 }) {
@@ -48,6 +51,7 @@ async function publish({
       listed,
       draft,
       createdAt: createdAt?.toISOString(),
+      publishAt,
     }
   );
   if (onCompleted) {
@@ -74,6 +78,7 @@ async function update({
   listed,
   draft,
   createdAt,
+  publishAt,
   onCompleted,
   showAlert
 }: {
@@ -86,6 +91,8 @@ async function update({
   tags?: string[];
   draft?: boolean;
   createdAt?: Date;
+  /** Unix seconds: future = (re)schedule, 0 = cancel schedule. */
+  publishAt?: number;
   onCompleted?: () => void;
   showAlert: ShowAlertType;
 }) {
@@ -101,6 +108,7 @@ async function update({
       listed,
       draft,
       createdAt: createdAt?.toISOString(),
+      publishAt,
     }
   );
   if (onCompleted) {
@@ -129,6 +137,7 @@ export function WritingPage({ id }: { id?: number }) {
   const [listed, setListed] = useState(true);
   const [content, setContent] = cache.useCache("content", "");
   const [createdAt, setCreatedAt] = useState<Date | undefined>(new Date());
+  const [publishAt, setPublishAt] = useState<Date | undefined>(undefined);
   const [publishing, setPublishing] = useState(false)
   const { showAlert, AlertUI } = useAlert()
   function publishButton() {
@@ -138,6 +147,10 @@ export function WritingPage({ id }: { id?: number }) {
         .split("#")
         .filter((tag) => tag !== "")
         .map((tag) => tag.trim()) || [];
+    // A future time schedules the post; anything else (cleared or past) cancels the schedule.
+    const publishAtSeconds = publishAt && publishAt.getTime() > Date.now()
+      ? Math.floor(publishAt.getTime() / 1000)
+      : 0;
     if (id !== undefined) {
       setPublishing(true)
       update({
@@ -150,6 +163,7 @@ export function WritingPage({ id }: { id?: number }) {
         draft,
         listed,
         createdAt,
+        publishAt: publishAtSeconds,
         onCompleted: () => {
           setPublishing(false)
         },
@@ -174,6 +188,7 @@ export function WritingPage({ id }: { id?: number }) {
         alias,
         listed,
         createdAt,
+        publishAt: publishAtSeconds,
         onCompleted: () => {
           setPublishing(false)
         },
@@ -197,6 +212,12 @@ export function WritingPage({ id }: { id?: number }) {
             setListed((data as any).listed === 1);
             setDraft((data as any).draft === 1);
             setCreatedAt(new Date(data.createdAt));
+            const existingPublishAt = (data as any).publishAt;
+            setPublishAt(
+              typeof existingPublishAt === "number" && existingPublishAt > 0
+                ? new Date(existingPublishAt * 1000)
+                : undefined
+            );
           }
         });
     }
@@ -287,7 +308,7 @@ export function WritingPage({ id }: { id?: number }) {
             />
           </div>
 
-          <div className="mt-5 grid gap-2 sm:gap-3 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(18rem,2fr)]">
+          <div className="mt-5 grid gap-2 sm:gap-3 md:grid-cols-2 xl:grid-cols-4">
             <FlatMetaRow
               className="cursor-pointer rounded-none border-0 bg-transparent px-0 py-2 sm:rounded-2xl sm:border sm:bg-secondary sm:px-4 sm:py-3"
               onClick={() => setDraft(!draft)}
@@ -312,13 +333,24 @@ export function WritingPage({ id }: { id?: number }) {
                 placeholder={t('listed')}
               />
             </FlatMetaRow>
-            <FlatMetaRow className="gap-3 rounded-none border-0 bg-transparent px-0 py-2 sm:rounded-2xl sm:border sm:bg-secondary sm:px-4 sm:py-3 xl:col-span-1">
+            <FlatMetaRow className="gap-3 rounded-none border-0 bg-transparent px-0 py-2 sm:rounded-2xl sm:border sm:bg-secondary sm:px-4 sm:py-3">
               <p className="mr-2 whitespace-nowrap">
                 {t('created_at')}
               </p>
               <DateTimeInput value={createdAt} onChange={setCreatedAt} className="w-full max-w-[16rem]" />
             </FlatMetaRow>
+            <FlatMetaRow className="gap-3 rounded-none border-0 bg-transparent px-0 py-2 sm:rounded-2xl sm:border sm:bg-secondary sm:px-4 sm:py-3">
+              <p className="mr-2 whitespace-nowrap">
+                {t('scheduled_publish')}
+              </p>
+              <DateTimeInput value={publishAt} onChange={setPublishAt} className="w-full max-w-[16rem]" />
+            </FlatMetaRow>
           </div>
+          {publishAt && publishAt.getTime() > Date.now() && (
+            <p className="mt-2 text-xs text-neutral-500 dark:text-neutral-400">
+              {t('scheduled_hint', { time: publishAt.toLocaleString() })}
+            </p>
+          )}
         </FlatPanel>
     )
   }

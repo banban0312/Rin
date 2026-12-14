@@ -121,6 +121,8 @@
     "title": "Create"
   },
   "created_at": "Published at",
+  "scheduled_publish": "Scheduled publish",
+  "scheduled_hint": "Will publish automatically at {{time}}; the post stays a draft until then",
   "delete": {
     "comment": {
       "confirm": "Are you sure you want to delete this comment?",
@@ -178,7 +180,8 @@
   },
   "feed_card": {
     "published$time": "Published at {{time}}",
-    "updated$time": "Updated at {{time}}"
+    "updated$time": "Updated at {{time}}",
+    "scheduled$time": "Scheduled at {{time}}"
   },
   "footer": {
     "rss": "RSS Subscription Link"

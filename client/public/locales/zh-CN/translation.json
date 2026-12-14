@@ -121,6 +121,8 @@
     "title": "创建"
   },
   "created_at": "发布时间",
+  "scheduled_publish": "定时发布",
+  "scheduled_hint": "将于 {{time}} 自动发布，到点前文章保持草稿状态",
   "delete": {
     "comment": {
       "confirm": "确定要删除这条评论吗？",
@@ -178,7 +180,8 @@
   },
   "feed_card": {
     "published$time": "{{time}} 发布",
-    "updated$time": "{{time}} 更新"
+    "updated$time": "{{time}} 更新",
+    "scheduled$time": "{{time}} 定时发布"
   },
   "footer": {
     "rss": "RSS 订阅链接"

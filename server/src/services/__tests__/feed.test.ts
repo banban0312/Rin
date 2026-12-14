@@ -673,4 +673,151 @@ describe('FeedService', () => {
             expect(res.status).toBe(404);
         });
     });
+
+    describe('Scheduled publishing (publishAt)', () => {
+        const futureSeconds = Math.floor(Date.now() / 1000) + 3600;
+
+        async function createFeed(extra: Record<string, unknown>) {
+            const res = await app.request('/', {
+                method: 'POST',
+                headers: {
+                    'Authorization': 'Bearer mock_token_1',
+                    'Content-Type': 'application/json',
+                },
+                body: JSON.stringify({
+                    title: 'Scheduled Feed',
+                    content: 'Scheduled Content',
+                    listed: true,
+                    tags: [],
+                    ...extra,
+                }),
+            }, env);
+            expect(res.status).toBe(200);
+            return ((await res.json()) as any).insertedId as number;
+        }
+
+        function getFeedRow(id: number) {
+            return sqlite.prepare('SELECT draft, publish_at FROM feeds WHERE id = ?').get(id) as {
+                draft: number;
+                publish_at: number | null;
+            };
+        }
+
+        it('forces draft=1 and stores publish_at when creating with a future publishAt', async () => {
+            const id = await createFeed({ draft: false, publishAt: futureSeconds });
+
+            const row = getFeedRow(id);
+            expect(row.draft).toBe(1);
+            expect(row.publish_at).toBe(futureSeconds);
+        });
+
+        it('stores publish_at as null when publishAt is 0', async () => {
+            const id = await createFeed({ draft: false, publishAt: 0 });
+
+            const row = getFeedRow(id);
+            expect(row.draft).toBe(0);
+            expect(row.publish_at).toBeNull();
+        });
+
+        it('publishes immediately when created without a schedule', async () => {
+            const id = await createFeed({ draft: false });
+
+            const row = getFeedRow(id);
+            expect(row.draft).toBe(0);
+            expect(row.publish_at).toBeNull();
+        });
+
+        it('reschedules an existing feed and keeps it as draft', async () => {
+            const id = await createFeed({ draft: true });
+            const newTime = futureSeconds + 600;
+
+            const res = await app.request(`/${id}`, {
+                method: 'POST',
+                headers: {
+                    'Authorization': 'Bearer mock_token_1',
+                    'Content-Type': 'application/json',
+                },
+                body: JSON.stringify({ listed: true, draft: false, publishAt: newTime }),
+            }, env);
+
+            expect(res.status).toBe(200);
+            const row = getFeedRow(id);
+            expect(row.draft).toBe(1);
+            expect(row.publish_at).toBe(newTime);
+        });
+
+        it('cancels the schedule and publishes when publishAt=0 and draft=false', async () => {
+            const id = await createFeed({ draft: false, publishAt: futureSeconds });
+
+            const res = await app.request(`/${id}`, {
+                method: 'POST',
+                headers: {
+                    'Authorization': 'Bearer mock_token_1',
+                    'Content-Type': 'application/json',
+                },
+                body: JSON.stringify({ listed: true, draft: false, publishAt: 0 }),
+            }, env);
+
+            expect(res.status).toBe(200);
+            const row = getFeedRow(id);
+            expect(row.draft).toBe(0);
+            expect(row.publish_at).toBeNull();
+        });
+
+        it('keeps the schedule untouched when publishAt is omitted on update', async () => {
+            const id = await createFeed({ draft: false, publishAt: futureSeconds });
+
+            const res = await app.request(`/${id}`, {
+                method: 'POST',
+                headers: {
+                    'Authorization': 'Bearer mock_token_1',
+                    'Content-Type': 'application/json',
+                },
+                body: JSON.stringify({ listed: true, title: 'Renamed' }),
+            }, env);
+
+            expect(res.status).toBe(200);
+            const row = getFeedRow(id);
+            expect(row.draft).toBe(1);
+            expect(row.publish_at).toBe(futureSeconds);
+        });
+
+        it('keeps a scheduled feed as draft when draft=false but the schedule is not cancelled', async () => {
+            const id = await createFeed({ draft: false, publishAt: futureSeconds });
+
+            const res = await app.request(`/${id}`, {
+                method: 'POST',
+                headers: {
+                    'Authorization': 'Bearer mock_token_1',
+                    'Content-Type': 'application/json',
+                },
+                body: JSON.stringify({ listed: true, draft: false }),
+            }, env);
+
+            expect(res.status).toBe(200);
+            const row = getFeedRow(id);
+            expect(row.draft).toBe(1);
+            expect(row.publish_at).toBe(futureSeconds);
+        });
+
+        it('rejects a non-integer publishAt', async () => {
+            const res = await app.request('/', {
+                method: 'POST',
+                headers: {
+                    'Authorization': 'Bearer mock_token_1',
+                    'Content-Type': 'application/json',
+                },
+                body: JSON.stringify({
+                    title: 'Bad Schedule',
+                    content: 'Content',
+                    listed: true,
+                    draft: false,
+                    tags: [],
+                    publishAt: 1.5,
+                }),
+            }, env);
+
+            expect(res.status).toBe(400);
+        });
+    });
 });
