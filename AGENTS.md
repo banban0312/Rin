@@ -39,7 +39,9 @@
 ### 项目现状备忘
 - Worker 名 zebra，账号子域 banban0312；R2 桶 rin-images（图片上传）；D1 数据库 rin。
 - 已配置：GitHub 一键登录、RSS、关于页（/about）、昵称 banban、每页 10 篇、博客简介「人除生死无大事」。
-- 待魔改方向：写作入口便利化（导航栏常驻写作按钮、悬浮 +）、.md 文件拖拽导入、SVG 上传、顶部背景图/主题色、PWA、评论 Turnstile 防刷。
+- 已实现的魔改（勿重复做）：管理员写作入口（导航栏 + 悬浮按钮）、编辑器 .md 拖拽导入、站点顶部背景图（site.banner）、游客评论 Turnstile 防刷（opt-in，需 Cloudflare 侧配置密钥）、PWA（manifest + sw.js + 图标）、文章定时发布（feeds.publish_at + 每分钟 cron 自动转正）。
+- 定时发布机制：未来时间存 draft=1 + publish_at，cron 每分钟跑 publishDueFeeds 把到点的翻成 draft=0；重活 crontab（friend/rss/sitemap）用 info.last_crontab_run_at 节流到每 20 分钟一次。
+- 待魔改方向：SVG 上传、主题色。
 
 ## Build Commands
 
