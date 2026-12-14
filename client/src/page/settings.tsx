@@ -216,6 +216,17 @@ export function Settings() {
             }}
             onError={showAlert}
           />
+          <ItemImageInput
+            title={t("settings.site.banner.title")}
+            description={t("settings.site.banner.desc")}
+            configKeyTitle={t("settings.site.banner.label")}
+            value={String(clientConfig.get("site.banner") ?? "")}
+            placeholder={String(clientConfig.default("site.banner") ?? t("settings.site.banner.label"))}
+            onChange={(value) => {
+              setConfigValue("client", "site.banner", value);
+            }}
+            onError={showAlert}
+          />
           <ItemInput
             title={t("settings.site.page_size.title")}
             description={t("settings.site.page_size.desc")}

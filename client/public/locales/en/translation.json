@@ -451,6 +451,11 @@
         "desc": "Set the avatar shown in the navigation bar by URL, upload, or drag and drop. SVG logos are inverted automatically in dark mode; append #no-invert to the URL to disable",
         "label": "Avatar URL"
       },
+      "banner": {
+        "title": "Top Banner",
+        "desc": "Set the banner image shown at the top of the page; leave empty to hide it. Supports URL or upload, wide images work best",
+        "label": "Banner URL"
+      },
       "page_size": {
         "title": "Page Size",
         "desc": "Set the number of articles displayed per page in the list",

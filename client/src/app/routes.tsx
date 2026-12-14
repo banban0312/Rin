@@ -9,6 +9,7 @@ import { Header } from "../components/header";
 import { Padding } from "../components/padding";
 import { getHeaderLayoutDefinition } from "../components/site-header/layout-registry";
 import { Tips, TipsPage } from "../components/tips";
+import { TopBanner } from "../components/top-banner";
 import useTableOfContents from "../hooks/useTableOfContents";
 import { useSiteConfig } from "../hooks/useSiteConfig";
 import { CallbackPage } from "../page/callback";
@@ -161,7 +162,8 @@ function AppRoute({
         const layoutDefinition = getHeaderLayoutDefinition(siteConfig.headerLayout);
 
         return (
-          <>
+          <div className="relative">
+            <TopBanner />
             {layoutDefinition.renderRouteShell({
               header: <Header>{headerComponent}</Header>,
               content: <Padding className={paddingClassName}>{resolvedContent}</Padding>,
@@ -169,7 +171,7 @@ function AppRoute({
               paddingClassName,
             })}
             <FloatingWriteButton />
-          </>
+          </div>
         );
       }}
     </Route>
