@@ -53,10 +53,15 @@ export function MediaPage() {
 
   const [loading, setLoading] = useState(true);
   const [r2Configured, setR2Configured] = useState(true);
+  const [dedicatedBucket, setDedicatedBucket] = useState(false);
   const [items, setItems] = useState<MediaItem[]>([]);
   const [filter, setFilter] = useState<MediaFilter>("all");
   const [dragging, setDragging] = useState(false);
   const [uploading, setUploading] = useState(false);
+  const [parsedRetentionLimit, setParsedRetentionLimit] = useState<number>(3);
+  const [savingSettings, setSavingSettings] = useState(false);
+  const [autoDeleteAfterDownload, setAutoDeleteAfterDownload] = useState(false);
+  const [downloadingKeys, setDownloadingKeys] = useState<Record<string, boolean>>({});
 
   // Direct URL import
   const [directUrl, setDirectUrl] = useState("");
@@ -96,8 +101,12 @@ export function MediaPage() {
       }
       if (data) {
         setR2Configured(data.r2Configured);
+        setDedicatedBucket(Boolean(data.dedicatedBucket));
         setItems(data.items);
         setParserPool(data.parserPool);
+        if (typeof data.settings?.parsedRetentionLimit === "number") {
+          setParsedRetentionLimit(data.settings.parsedRetentionLimit);
+        }
       }
     } finally {
       setLoading(false);
@@ -348,17 +357,77 @@ export function MediaPage() {
     if (savingParsedIndex !== null) return;
     setSavingParsedIndex(index);
     try {
-      const { data, error } = await client.media.importFromUrl(item.url, item.filename);
+      const { data, error } = await client.media.importFromUrl(item.url, item.filename, "parsed");
       if (error) {
         showAlert(error.value as string);
         return;
       }
       if (data) {
-        setItems((prev) => [data, ...prev]);
-        showAlert(t("media.saved_to_r2"));
+        const prunedSet = new Set(data.prunedKeys || []);
+        setItems((prev) => [data, ...prev.filter((x) => !prunedSet.has(x.key))]);
+        if (prunedSet.size > 0) {
+          showAlert(t("media.saved_to_r2_pruned", { count: prunedSet.size }));
+        } else {
+          showAlert(t("media.saved_to_r2"));
+        }
       }
     } finally {
       setSavingParsedIndex(null);
+    }
+  }
+
+  async function handleChangeRetentionLimit(nextLimit: number) {
+    if (savingSettings) return;
+    setSavingSettings(true);
+    try {
+      const { data, error } = await client.media.updateSettings(nextLimit);
+      if (error) {
+        showAlert(error.value as string);
+        return;
+      }
+      if (data) {
+        setParsedRetentionLimit(data.parsedRetentionLimit);
+      }
+    } finally {
+      setSavingSettings(false);
+    }
+  }
+
+  async function handleDownloadItem(item: MediaItem) {
+    if (downloadingKeys[item.key]) return;
+    setDownloadingKeys((prev) => ({ ...prev, [item.key]: true }));
+    try {
+      const res = await fetch(item.downloadUrl);
+      if (!res.ok) {
+        showAlert(t("media.download_failed"));
+        return;
+      }
+      const blob = await res.blob();
+      const objectUrl = URL.createObjectURL(blob);
+      const anchor = document.createElement("a");
+      anchor.href = objectUrl;
+      anchor.download = item.name;
+      document.body.appendChild(anchor);
+      anchor.click();
+      anchor.remove();
+      setTimeout(() => URL.revokeObjectURL(objectUrl), 10_000);
+
+      if (autoDeleteAfterDownload) {
+        const { error } = await client.media.delete(item.key);
+        if (error) {
+          showAlert(error.value as string);
+          return;
+        }
+        setItems((prev) => prev.filter((x) => x.key !== item.key));
+      }
+    } catch {
+      showAlert(t("media.download_failed"));
+    } finally {
+      setDownloadingKeys((prev) => {
+        const next = { ...prev };
+        delete next[item.key];
+        return next;
+      });
     }
   }
 
@@ -700,6 +769,19 @@ export function MediaPage() {
                     <option value="audio">{t("media.mode_audio")}</option>
                     <option value="mute">{t("media.mode_mute")}</option>
                   </select>
+                  <select
+                    value={String(parsedRetentionLimit)}
+                    disabled={savingSettings}
+                    onChange={(e) => handleChangeRetentionLimit(Number(e.target.value))}
+                    aria-label={t("media.retention_label")}
+                    title={t("media.retention_hint")}
+                    className="rounded-xl border border-black/10 bg-w px-3 py-2 text-xs font-medium t-primary outline-none focus:border-theme disabled:opacity-50 dark:border-white/10"
+                  >
+                    <option value="3">{t("media.retention_keep", { count: 3 })}</option>
+                    <option value="5">{t("media.retention_keep", { count: 5 })}</option>
+                    <option value="10">{t("media.retention_keep", { count: 10 })}</option>
+                    <option value="0">{t("media.retention_unlimited")}</option>
+                  </select>
                   <div className="flex-1" />
                   <button
                     type="button"
@@ -776,14 +858,33 @@ export function MediaPage() {
         {/* Bottom Section: Private R2 Media Gallery */}
         <section>
           <div className="flex flex-wrap items-center justify-between gap-3 pb-4">
-            <div className="flex items-center gap-3">
+            <div className="flex flex-wrap items-center gap-2.5">
               <h2 className="text-lg font-semibold t-primary">{t("media.gallery_title")}</h2>
               <span className="rounded-full bg-secondary px-2.5 py-0.5 text-xs font-medium text-neutral-500 dark:text-neutral-400">
                 {t("media.gallery_stats", { count: items.length, size: formatBytes(totalSize) })}
               </span>
+              {dedicatedBucket && (
+                <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-2.5 py-0.5 text-xs font-medium text-emerald-600 dark:text-emerald-400">
+                  <i className="ri-hard-drive-2-line" />
+                  {t("media.dedicated_bucket")}
+                </span>
+              )}
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setAutoDeleteAfterDownload((v) => !v)}
+                title={t("media.auto_delete_hint")}
+                className={`inline-flex items-center gap-1 rounded-full px-3 py-1 text-xs font-medium transition ${
+                  autoDeleteAfterDownload
+                    ? "bg-amber-500 text-white hover:bg-amber-600"
+                    : "bg-secondary text-neutral-600 hover:bg-neutral-200 dark:text-neutral-300 dark:hover:bg-neutral-700"
+                }`}
+              >
+                <i className={autoDeleteAfterDownload ? "ri-delete-bin-6-line" : "ri-download-cloud-2-line"} />
+                {t("media.auto_delete_toggle")}
+              </button>
               {(["all", "video", "image", "other"] as MediaFilter[]).map((key) => (
                 <button
                   key={key}
@@ -864,9 +965,16 @@ export function MediaPage() {
 
                     <div className="flex flex-1 flex-col justify-between p-4">
                       <div>
-                        <p className="truncate text-sm font-semibold t-primary" title={item.name}>
-                          {item.name}
-                        </p>
+                        <div className="flex items-center gap-2">
+                          <p className="min-w-0 flex-1 truncate text-sm font-semibold t-primary" title={item.name}>
+                            {item.name}
+                          </p>
+                          {item.source === "parsed" && (
+                            <span className="shrink-0 rounded-full bg-theme/10 px-2 py-0.5 text-[10px] font-medium text-theme">
+                              {t("media.source_parsed")}
+                            </span>
+                          )}
+                        </div>
                         <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-neutral-500 dark:text-neutral-400">
                           <span>{formatBytes(item.size)}</span>
                           <span title={new Date(item.uploaded).toLocaleString()}>{timeago(item.uploaded)}</span>
@@ -904,14 +1012,26 @@ export function MediaPage() {
                           <i className={embedCopied ? "ri-check-line" : "ri-code-s-slash-line"} />
                           {embedCopied ? t("media.copied") : t("media.copy_embed")}
                         </button>
-                        <a
-                          href={item.downloadUrl}
-                          download={item.name}
-                          className="inline-flex items-center gap-1 rounded-xl bg-secondary px-3 py-1.5 text-xs font-medium t-primary transition hover:bg-neutral-200 dark:hover:bg-neutral-700"
-                        >
-                          <i className="ri-download-2-line" />
-                          {t("media.download")}
-                        </a>
+                        {autoDeleteAfterDownload ? (
+                          <button
+                            type="button"
+                            disabled={Boolean(downloadingKeys[item.key])}
+                            onClick={() => handleDownloadItem(item)}
+                            className="inline-flex items-center gap-1 rounded-xl bg-amber-500/15 px-3 py-1.5 text-xs font-medium text-amber-700 transition hover:bg-amber-500/25 disabled:opacity-50 dark:text-amber-300"
+                          >
+                            <i className={downloadingKeys[item.key] ? "ri-loader-4-line animate-spin" : "ri-download-2-line"} />
+                            {downloadingKeys[item.key] ? t("media.downloading") : t("media.download_and_delete")}
+                          </button>
+                        ) : (
+                          <a
+                            href={item.downloadUrl}
+                            download={item.name}
+                            className="inline-flex items-center gap-1 rounded-xl bg-secondary px-3 py-1.5 text-xs font-medium t-primary transition hover:bg-neutral-200 dark:hover:bg-neutral-700"
+                          >
+                            <i className="ri-download-2-line" />
+                            {t("media.download")}
+                          </a>
+                        )}
                         <div className="flex-1" />
                         <button
                           type="button"

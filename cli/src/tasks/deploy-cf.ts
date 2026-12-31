@@ -151,6 +151,8 @@ export async function runCloudflareDeploy(target: "all" | "server" | "client" = 
   const workerName = renv("WORKER_NAME", "rin-server");
   const taskQueueName = env("TASK_QUEUE_NAME", env("AI_SUMMARY_QUEUE_NAME", `${workerName}-tasks`)) ?? `${workerName}-tasks`;
   const r2BucketName = env("R2_BUCKET_NAME", "");
+  const mediaR2BucketName = env("MEDIA_R2_BUCKET_NAME", "");
+  const mediaPublicHost = env("MEDIA_PUBLIC_HOST", "");
   const s3Endpoint = env("S3_ENDPOINT", "");
   const s3AccessHost = env("S3_ACCESS_HOST", "");
   const s3Bucket = env("S3_BUCKET", "");
@@ -221,6 +223,7 @@ export async function runCloudflareDeploy(target: "all" | "server" | "client" = 
       PAGE_SIZE = "${pageSize}"
       RSS_ENABLE = "${rssEnable}"
       FRONTEND_URL = "${frontendUrl}"
+      MEDIA_PUBLIC_HOST = "${mediaPublicHost}"
 
       [placement]
       mode = "smart"
@@ -268,6 +271,15 @@ export async function runCloudflareDeploy(target: "all" | "server" | "client" = 
       binding = "R2_BUCKET"
       bucket_name = "${r2BucketName}"
       preview_bucket_name = "${r2BucketName}"
+    `)} >> wrangler.toml`.quiet();
+  }
+
+  if (mediaR2BucketName) {
+    await $`echo ${stripIndent(`
+      [[r2_buckets]]
+      binding = "MEDIA_R2_BUCKET"
+      bucket_name = "${mediaR2BucketName}"
+      preview_bucket_name = "${mediaR2BucketName}"
     `)} >> wrangler.toml`.quiet();
   }
 

@@ -311,6 +311,16 @@ export interface MediaItem {
   size: number;
   contentType: string;
   uploaded: string;
+  source?: "upload" | "parsed" | "direct";
+}
+
+export interface MediaSettings {
+  /** Max parsed videos to keep in R2 (0 = unlimited). Defaults to 3. */
+  parsedRetentionLimit: number;
+}
+
+export interface MediaImportResponse extends MediaItem {
+  prunedKeys?: string[];
 }
 
 export interface MediaParserEndpointView {
@@ -335,8 +345,10 @@ export interface MediaParserPoolState {
 
 export interface MediaListResponse {
   r2Configured: boolean;
+  dedicatedBucket: boolean;
   items: MediaItem[];
   parserPool: MediaParserPoolState;
+  settings: MediaSettings;
 }
 
 export interface MediaParsedItem {

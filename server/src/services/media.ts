@@ -16,6 +16,73 @@ import {
 
 export const MEDIA_PREFIX = "media/";
 const MAX_MEDIA_BYTES = 80 * 1024 * 1024; // 80 MB
+const PARSED_RETENTION_KEY = "media.parsed_retention_limit";
+const DEFAULT_PARSED_RETENTION_LIMIT = 3;
+
+function resolveMediaBucket(env: Env): R2Bucket | undefined {
+  return env.MEDIA_R2_BUCKET || env.R2_BUCKET;
+}
+
+function getMediaExternalUrl(env: Env, key: string, origin: string): string {
+  const host = env.MEDIA_PUBLIC_HOST?.trim().replace(/\/+$/, "");
+  if (host) {
+    const encodedKey = key
+      .split("/")
+      .filter(Boolean)
+      .map((s) => encodeURIComponent(s))
+      .join("/");
+    return `${host}/${encodedKey}`;
+  }
+  return getStoragePublicUrl(env, key, origin);
+}
+
+function getSameOriginDownloadUrl(key: string, origin: string, name: string): string {
+  const encodedKey = key
+    .split("/")
+    .filter(Boolean)
+    .map((s) => encodeURIComponent(s))
+    .join("/");
+  return `${origin.replace(/\/+$/, "")}/api/blob/${encodedKey}?download=1&name=${encodeURIComponent(name)}`;
+}
+
+async function getParsedRetentionLimit(serverConfig: { get(k: string): Promise<any> }): Promise<number> {
+  const raw = await serverConfig.get(PARSED_RETENTION_KEY);
+  if (raw === undefined || raw === null || raw === "") {
+    return DEFAULT_PARSED_RETENTION_LIMIT;
+  }
+  const n = Number(raw);
+  if (!Number.isSafeInteger(n) || n < 0 || n > 100) {
+    return DEFAULT_PARSED_RETENTION_LIMIT;
+  }
+  return n;
+}
+
+async function pruneOldParsedMedia(
+  bucket: R2Bucket,
+  newestKey: string,
+  limit: number,
+): Promise<string[]> {
+  if (limit <= 0) return [];
+  const listed = await bucket.list({
+    prefix: MEDIA_PREFIX,
+    limit: 200,
+    include: ["customMetadata"],
+  });
+  const parsedObjects = listed.objects
+    .filter((obj) => obj.customMetadata?.source === "parsed")
+    .slice()
+    .sort((a, b) => {
+      if (a.key === newestKey) return -1;
+      if (b.key === newestKey) return 1;
+      return b.uploaded.getTime() - a.uploaded.getTime();
+    });
+
+  const toDelete = parsedObjects.slice(limit).map((obj) => obj.key);
+  if (toDelete.length > 0) {
+    await Promise.all(toDelete.map((k) => bucket.delete(k)));
+  }
+  return toDelete;
+}
 
 const EXT_TO_MIME: Record<string, string> = {
   mp4: "video/mp4",
@@ -121,11 +188,11 @@ function buildMediaItem(
     uploaded: Date;
     contentType: string;
     name: string;
+    source?: "upload" | "parsed" | "direct";
   },
 ) {
-  const url = getStoragePublicUrl(env, obj.key, origin);
-  const separator = url.includes("?") ? "&" : "?";
-  const downloadUrl = `${url}${separator}download=1&name=${encodeURIComponent(obj.name)}`;
+  const url = getMediaExternalUrl(env, obj.key, origin);
+  const downloadUrl = getSameOriginDownloadUrl(obj.key, origin, obj.name);
   return {
     key: obj.key,
     name: obj.name,
@@ -134,6 +201,7 @@ function buildMediaItem(
     size: obj.size,
     contentType: obj.contentType,
     uploaded: obj.uploaded.toISOString(),
+    source: obj.source,
   };
 }
 
@@ -161,17 +229,23 @@ export function MediaService(): Hono<{
       const serverConfig = c.get("serverConfig");
       const origin = new URL(c.req.url).origin;
 
-      const pool = await loadParserPool(serverConfig);
+      const [pool, parsedRetentionLimit] = await Promise.all([
+        loadParserPool(serverConfig),
+        getParsedRetentionLimit(serverConfig),
+      ]);
+      const bucket = resolveMediaBucket(env);
 
-      if (!env.R2_BUCKET) {
+      if (!bucket) {
         return c.json({
           r2Configured: false,
+          dedicatedBucket: false,
           items: [],
           parserPool: serializeParserPool(pool),
+          settings: { parsedRetentionLimit },
         });
       }
 
-      const listed = await env.R2_BUCKET.list({
+      const listed = await bucket.list({
         prefix: MEDIA_PREFIX,
         limit: 200,
         include: ["httpMetadata", "customMetadata"],
@@ -184,19 +258,27 @@ export function MediaService(): Hono<{
           const fallbackName = obj.key.slice(MEDIA_PREFIX.length);
           const name = obj.customMetadata?.originalName || fallbackName;
           const contentType = inferContentType(name, obj.httpMetadata?.contentType);
+          const rawSource = obj.customMetadata?.source;
+          const source =
+            rawSource === "parsed" || rawSource === "direct" || rawSource === "upload"
+              ? rawSource
+              : undefined;
           return buildMediaItem(env, origin, {
             key: obj.key,
             size: obj.size,
             uploaded: obj.uploaded,
             contentType,
             name,
+            source,
           });
         });
 
       return c.json({
         r2Configured: true,
+        dedicatedBucket: Boolean(env.MEDIA_R2_BUCKET),
         items,
         parserPool: serializeParserPool(pool),
+        settings: { parsedRetentionLimit },
       });
     }, { message: "Permission denied", status: 403 }),
   );
@@ -206,8 +288,9 @@ export function MediaService(): Hono<{
     "/upload",
     adminOnly(async (c) => {
       const env = c.get("env");
-      if (!env.R2_BUCKET) {
-        return c.text("R2_BUCKET is not configured", 500);
+      const bucket = resolveMediaBucket(env);
+      if (!bucket) {
+        return c.text("R2 bucket is not configured", 500);
       }
 
       const body = await c.req.parseBody();
@@ -226,9 +309,9 @@ export function MediaService(): Hono<{
       const displayName = sanitizeDisplayName(customName || file.name || key.slice(MEDIA_PREFIX.length), key.slice(MEDIA_PREFIX.length));
       const contentType = inferContentType(displayName, file.type);
 
-      await env.R2_BUCKET.put(key, file.stream(), {
+      await bucket.put(key, file.stream(), {
         httpMetadata: { contentType },
-        customMetadata: { originalName: displayName },
+        customMetadata: { originalName: displayName, source: "upload" },
       });
 
       const origin = new URL(c.req.url).origin;
@@ -239,6 +322,7 @@ export function MediaService(): Hono<{
           uploaded: new Date(),
           contentType,
           name: displayName,
+          source: "upload",
         }),
       );
     }, { message: "Permission denied", status: 403 }),
@@ -249,11 +333,13 @@ export function MediaService(): Hono<{
     "/import",
     adminOnly(async (c) => {
       const env = c.get("env");
-      if (!env.R2_BUCKET) {
-        return c.text("R2_BUCKET is not configured", 500);
+      const serverConfig = c.get("serverConfig");
+      const bucket = resolveMediaBucket(env);
+      if (!bucket) {
+        return c.text("R2 bucket is not configured", 500);
       }
 
-      let payload: { url?: string; filename?: string };
+      let payload: { url?: string; filename?: string; source?: "parsed" | "direct" };
       try {
         payload = await c.req.json();
       } catch {
@@ -291,27 +377,40 @@ export function MediaService(): Hono<{
       const fallbackName = `media-${Date.now()}.${ext}`;
       const displayName = sanitizeDisplayName(payload.filename || urlPathName || fallbackName, fallbackName);
       const contentType = inferContentType(displayName, rawContentType);
+      const source = payload.source === "parsed" ? "parsed" : "direct";
 
       const buffer = await upstream.arrayBuffer();
       if (buffer.byteLength > MAX_MEDIA_BYTES) {
         return c.text("Remote file exceeds 80MB limit", 413);
       }
 
-      await env.R2_BUCKET.put(key, buffer, {
+      await bucket.put(key, buffer, {
         httpMetadata: { contentType },
-        customMetadata: { originalName: displayName, sourceUrl: safeUrl.toString().slice(0, 500) },
+        customMetadata: {
+          originalName: displayName,
+          source,
+          sourceUrl: safeUrl.toString().slice(0, 500),
+        },
       });
 
+      let prunedKeys: string[] = [];
+      if (source === "parsed") {
+        const retentionLimit = await getParsedRetentionLimit(serverConfig);
+        prunedKeys = await pruneOldParsedMedia(bucket, key, retentionLimit);
+      }
+
       const origin = new URL(c.req.url).origin;
-      return c.json(
-        buildMediaItem(env, origin, {
+      return c.json({
+        ...buildMediaItem(env, origin, {
           key,
           size: buffer.byteLength,
           uploaded: new Date(),
           contentType,
           name: displayName,
+          source,
         }),
-      );
+        prunedKeys,
+      });
     }, { message: "Permission denied", status: 403 }),
   );
 
@@ -394,13 +493,36 @@ export function MediaService(): Hono<{
     }, { message: "Permission denied", status: 403 }),
   );
 
+  // POST /media/settings - Update parsed video retention limit
+  app.post(
+    "/settings",
+    adminOnly(async (c) => {
+      const serverConfig = c.get("serverConfig");
+      let payload: { parsedRetentionLimit?: number };
+      try {
+        payload = await c.req.json();
+      } catch {
+        return c.text("Invalid JSON body", 400);
+      }
+
+      const limit = Number(payload.parsedRetentionLimit);
+      if (!Number.isSafeInteger(limit) || limit < 0 || limit > 100) {
+        return c.text("parsedRetentionLimit must be an integer between 0 and 100", 400);
+      }
+
+      await serverConfig.set(PARSED_RETENTION_KEY, String(limit));
+      return c.json({ parsedRetentionLimit: limit });
+    }, { message: "Permission denied", status: 403 }),
+  );
+
   // DELETE /media - Delete a staged R2 media object
   app.delete(
     "/",
     adminOnly(async (c) => {
       const env = c.get("env");
-      if (!env.R2_BUCKET) {
-        return c.text("R2_BUCKET is not configured", 500);
+      const bucket = resolveMediaBucket(env);
+      if (!bucket) {
+        return c.text("R2 bucket is not configured", 500);
       }
 
       const key = c.req.query("key") || "";
@@ -408,7 +530,7 @@ export function MediaService(): Hono<{
         return c.text("Invalid media key", 400);
       }
 
-      await env.R2_BUCKET.delete(key);
+      await bucket.delete(key);
       return c.json({ success: true });
     }, { message: "Permission denied", status: 403 }),
   );

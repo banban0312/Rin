@@ -270,4 +270,66 @@ describe("MediaService", () => {
     expect(second.triedCount).toBe(1);
     expect(calledUrls).toEqual(["https://node2.example.com"]);
   });
+
+  it("uses dedicated MEDIA_R2_BUCKET and MEDIA_PUBLIC_HOST when configured", async () => {
+    const blogBucket = createMockR2Bucket();
+    const mediaBucket = createMockR2Bucket();
+    const configMap = new Map<string, string>();
+    const env = {
+      R2_BUCKET: blogBucket,
+      MEDIA_R2_BUCKET: mediaBucket,
+      MEDIA_PUBLIC_HOST: "https://pub-demo.r2.dev/",
+    } as unknown as Env;
+
+    const app = new Hono<{ Bindings: Env; Variables: Variables }>();
+    app.use("*", async (c, next) => {
+      c.set("env", env);
+      c.set("admin", true);
+      c.set("uid", 1);
+      c.set("serverConfig", {
+        async get(k: string) {
+          return configMap.get(k);
+        },
+        async set(k: string, v: string) {
+          configMap.set(k, v);
+        },
+      } as any);
+      await next();
+    });
+    app.route("/media", MediaService());
+
+    const form = new FormData();
+    form.append("file", new File([new Uint8Array([9, 8, 7])], "private.mp4", { type: "video/mp4" }));
+    const uploadRes = await app.request("/media/upload", { method: "POST", body: form }, env);
+    expect(uploadRes.status).toBe(200);
+    const uploaded = (await uploadRes.json()) as any;
+    expect(uploaded.url.startsWith("https://pub-demo.r2.dev/media/")).toBe(true);
+    expect(uploaded.downloadUrl).toContain("/api/blob/media/");
+    expect(mediaBucket.store.size).toBe(1);
+    expect(blogBucket.store.size).toBe(0);
+
+    const listRes = await app.request("/media", { method: "GET" }, env);
+    const listData = (await listRes.json()) as any;
+    expect(listData.dedicatedBucket).toBe(true);
+    expect(listData.settings.parsedRetentionLimit).toBe(3);
+  });
+
+  it("updates parsed retention limit via /media/settings", async () => {
+    const { app, env } = adminCtx;
+    const res = await app.request(
+      "/media/settings",
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ parsedRetentionLimit: 5 }),
+      },
+      env,
+    );
+    expect(res.status).toBe(200);
+    expect((await res.json()) as any).toEqual({ parsedRetentionLimit: 5 });
+
+    const listRes = await app.request("/media", { method: "GET" }, env);
+    const listData = (await listRes.json()) as any;
+    expect(listData.settings.parsedRetentionLimit).toBe(5);
+  });
 });

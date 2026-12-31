@@ -31,6 +31,8 @@ import type {
   AIConfig,
   UploadResponse,
   MediaItem,
+  MediaImportResponse,
+  MediaSettings,
   MediaParserPoolState,
   MediaListResponse,
   MediaParseResponse,
@@ -157,6 +159,8 @@ export type {
   AIConfig,
   UploadResponse,
   MediaItem,
+  MediaImportResponse,
+  MediaSettings,
   MediaParserPoolState,
   MediaListResponse,
   MediaParseResponse,
@@ -602,8 +606,17 @@ class MediaAPI {
   }
 
   // POST /api/media/import
-  async importFromUrl(url: string, filename?: string): Promise<ApiResponse<MediaItem>> {
-    return this.http.post<MediaItem>("/api/media/import", { url, filename });
+  async importFromUrl(
+    url: string,
+    filename?: string,
+    source?: "parsed" | "direct",
+  ): Promise<ApiResponse<MediaImportResponse>> {
+    return this.http.post<MediaImportResponse>("/api/media/import", { url, filename, source });
+  }
+
+  // POST /api/media/settings
+  async updateSettings(parsedRetentionLimit: number): Promise<ApiResponse<MediaSettings>> {
+    return this.http.post<MediaSettings>("/api/media/settings", { parsedRetentionLimit });
   }
 
   // POST /api/media/parse

@@ -163,14 +163,22 @@ export function parseByteRange(rangeHeader: string, totalSize: number): ParsedBy
   return { kind: "range", start, end };
 }
 
+function resolveR2BucketForKey(env: Env, storageKey: string): R2Bucket | undefined {
+  if (storageKey.startsWith("media/") && env.MEDIA_R2_BUCKET) {
+    return env.MEDIA_R2_BUCKET;
+  }
+  return env.R2_BUCKET;
+}
+
 export async function getStorageObject(
   env: Env,
   storageKey: string,
   rangeHeader?: string | null,
 ): Promise<Response | null> {
-  if (env.R2_BUCKET) {
+  const bucket = resolveR2BucketForKey(env, storageKey);
+  if (bucket) {
     if (rangeHeader) {
-      const head = await env.R2_BUCKET.head(storageKey);
+      const head = await bucket.head(storageKey);
       if (!head) {
         return null;
       }
@@ -185,7 +193,7 @@ export async function getStorageObject(
         });
       }
       const length = parsed.end - parsed.start + 1;
-      const rangedObject = await env.R2_BUCKET.get(storageKey, {
+      const rangedObject = await bucket.get(storageKey, {
         range: { offset: parsed.start, length },
       });
       if (!rangedObject) {
@@ -198,7 +206,7 @@ export async function getStorageObject(
       });
     }
 
-    const object = await env.R2_BUCKET.get(storageKey);
+    const object = await bucket.get(storageKey);
     if (!object) {
       return null;
     }
@@ -227,8 +235,9 @@ export async function getStorageObject(
 }
 
 export async function headStorageObject(env: Env, storageKey: string): Promise<Response | null> {
-  if (env.R2_BUCKET) {
-    const object = await env.R2_BUCKET.head(storageKey);
+  const bucket = resolveR2BucketForKey(env, storageKey);
+  if (bucket) {
+    const object = await bucket.head(storageKey);
     if (!object) {
       return null;
     }
