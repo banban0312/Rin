@@ -72,7 +72,15 @@ function buildBlobUrl(storageKey: string, baseUrl?: string) {
   return `${trimTrailingSlash(baseUrl)}${path}`;
 }
 
-function createStorageResponse(object: R2ObjectBody | R2Object, body?: BodyInit | null) {
+function createStorageResponse(
+  object: R2ObjectBody | R2Object,
+  body?: BodyInit | null,
+  options?: {
+    status?: number;
+    contentRange?: string;
+    contentLength?: number;
+  },
+) {
   const headers = new Headers();
   object.writeHttpMetadata(headers);
 
@@ -80,7 +88,15 @@ function createStorageResponse(object: R2ObjectBody | R2Object, body?: BodyInit 
     headers.set("ETag", object.httpEtag);
   }
 
-  if (!headers.has("Content-Length")) {
+  headers.set("Accept-Ranges", "bytes");
+
+  if (options?.contentRange) {
+    headers.set("Content-Range", options.contentRange);
+  }
+
+  if (typeof options?.contentLength === "number") {
+    headers.set("Content-Length", String(options.contentLength));
+  } else if (!headers.has("Content-Length")) {
     headers.set("Content-Length", String(object.size));
   }
 
@@ -97,13 +113,91 @@ function createStorageResponse(object: R2ObjectBody | R2Object, body?: BodyInit 
   }
 
   return new Response(body ?? null, {
-    status: 200,
+    status: options?.status ?? 200,
     headers,
   });
 }
 
-export async function getStorageObject(env: Env, storageKey: string): Promise<Response | null> {
+export type ParsedByteRange =
+  | { kind: "range"; start: number; end: number }
+  | { kind: "invalid" };
+
+export function parseByteRange(rangeHeader: string, totalSize: number): ParsedByteRange {
+  if (totalSize <= 0) {
+    return { kind: "invalid" };
+  }
+  const match = /^bytes=(\d*)-(\d*)$/i.exec(rangeHeader.trim());
+  if (!match) {
+    return { kind: "invalid" };
+  }
+  const [, startStr, endStr] = match;
+  if (!startStr && !endStr) {
+    return { kind: "invalid" };
+  }
+
+  let start: number;
+  let end: number;
+
+  if (!startStr) {
+    const suffixLength = Number(endStr);
+    if (!Number.isSafeInteger(suffixLength) || suffixLength <= 0) {
+      return { kind: "invalid" };
+    }
+    start = Math.max(0, totalSize - suffixLength);
+    end = totalSize - 1;
+  } else {
+    start = Number(startStr);
+    end = endStr ? Number(endStr) : totalSize - 1;
+    if (!Number.isSafeInteger(start) || !Number.isSafeInteger(end) || start < 0) {
+      return { kind: "invalid" };
+    }
+    if (start >= totalSize) {
+      return { kind: "invalid" };
+    }
+    end = Math.min(end, totalSize - 1);
+    if (end < start) {
+      return { kind: "invalid" };
+    }
+  }
+
+  return { kind: "range", start, end };
+}
+
+export async function getStorageObject(
+  env: Env,
+  storageKey: string,
+  rangeHeader?: string | null,
+): Promise<Response | null> {
   if (env.R2_BUCKET) {
+    if (rangeHeader) {
+      const head = await env.R2_BUCKET.head(storageKey);
+      if (!head) {
+        return null;
+      }
+      const parsed = parseByteRange(rangeHeader, head.size);
+      if (parsed.kind === "invalid") {
+        return new Response("Range Not Satisfiable", {
+          status: 416,
+          headers: {
+            "Content-Range": `bytes */${head.size}`,
+            "Accept-Ranges": "bytes",
+          },
+        });
+      }
+      const length = parsed.end - parsed.start + 1;
+      const rangedObject = await env.R2_BUCKET.get(storageKey, {
+        range: { offset: parsed.start, length },
+      });
+      if (!rangedObject) {
+        return null;
+      }
+      return createStorageResponse(rangedObject, rangedObject.body, {
+        status: 206,
+        contentRange: `bytes ${parsed.start}-${parsed.end}/${head.size}`,
+        contentLength: length,
+      });
+    }
+
     const object = await env.R2_BUCKET.get(storageKey);
     if (!object) {
       return null;
@@ -112,15 +206,20 @@ export async function getStorageObject(env: Env, storageKey: string): Promise<Re
   }
 
   const client = createS3Client(env);
+  const fetchHeaders: Record<string, string> = {};
+  if (rangeHeader) {
+    fetchHeaders.Range = rangeHeader;
+  }
   const response = await client.fetch(buildS3ObjectUrl(env, storageKey), {
     method: "GET",
+    headers: fetchHeaders,
   });
 
   if (response.status === 404) {
     return null;
   }
 
-  if (!response.ok) {
+  if (!response.ok && response.status !== 206) {
     throw new Error(`Failed to fetch storage object: ${response.status} ${response.statusText}`);
   }
 

@@ -5,6 +5,7 @@ import { ConfigService } from "../services/config";
 import { FaviconService } from "../services/favicon";
 import { FeedService, SearchService, WordPressService } from "../services/feed";
 import { FriendService } from "../services/friends";
+import { MediaService } from "../services/media";
 import { MomentsService } from "../services/moments";
 import { RSSService } from "../services/rss";
 import { SitemapService } from "../services/sitemap";
@@ -22,6 +23,7 @@ export function registerRoutes(app: RinApp) {
   app.route("/comment", CommentService());
   app.route("/storage", StorageService());
   app.route("/blob", BlobService());
+  app.route("/media", MediaService());
   app.route("/friend", FriendService());
   app.route("/moments", MomentsService());
   app.route("/user", UserService());

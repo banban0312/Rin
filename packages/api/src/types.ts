@@ -303,6 +303,60 @@ export interface UploadResponse {
   url: string;
 }
 
+export interface MediaItem {
+  key: string;
+  name: string;
+  url: string;
+  downloadUrl: string;
+  size: number;
+  contentType: string;
+  uploaded: string;
+}
+
+export interface MediaParserEndpointView {
+  id: string;
+  label: string;
+  url: string;
+  enabled: boolean;
+  hasApiKey: boolean;
+  builtin?: boolean;
+  status: "unknown" | "healthy" | "degraded";
+  lastError?: string;
+  lastCheckedAt?: string;
+  latencyMs?: number;
+  inCooldown?: boolean;
+}
+
+export interface MediaParserPoolState {
+  endpoints: MediaParserEndpointView[];
+  enabledCount: number;
+  healthyCount: number;
+}
+
+export interface MediaListResponse {
+  r2Configured: boolean;
+  items: MediaItem[];
+  parserPool: MediaParserPoolState;
+}
+
+export interface MediaParsedItem {
+  url: string;
+  filename: string;
+  type: "video" | "audio" | "photo";
+  thumb?: string;
+}
+
+export interface MediaParseResponse {
+  status: "stream" | "picker";
+  items: MediaParsedItem[];
+  usedEndpoint: {
+    id: string;
+    label: string;
+    url: string;
+  };
+  triedCount: number;
+}
+
 // ============================================================================
 // Search Types
 // ============================================================================

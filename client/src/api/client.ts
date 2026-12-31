@@ -30,6 +30,10 @@ import type {
   ConfigResponse,
   AIConfig,
   UploadResponse,
+  MediaItem,
+  MediaParserPoolState,
+  MediaListResponse,
+  MediaParseResponse,
   AuthStatus,
   LoginRequest,
   LoginResponse,
@@ -152,6 +156,10 @@ export type {
   ConfigResponse,
   AIConfig,
   UploadResponse,
+  MediaItem,
+  MediaParserPoolState,
+  MediaListResponse,
+  MediaParseResponse,
   AuthStatus,
   LoginRequest,
   LoginResponse,
@@ -575,6 +583,73 @@ class StorageAPI {
 }
 
 /**
+ * Media API methods (admin-only R2 staging & Cobalt parser)
+ */
+class MediaAPI {
+  constructor(private http: HttpClient) {}
+
+  // GET /api/media
+  async list(): Promise<ApiResponse<MediaListResponse>> {
+    return this.http.get<MediaListResponse>("/api/media");
+  }
+
+  // POST /api/media/upload
+  async upload(file: File, name?: string): Promise<ApiResponse<MediaItem>> {
+    const formData = new FormData();
+    formData.append("file", file);
+    if (name) formData.append("name", name);
+    return this.http.post<MediaItem>("/api/media/upload", formData);
+  }
+
+  // POST /api/media/import
+  async importFromUrl(url: string, filename?: string): Promise<ApiResponse<MediaItem>> {
+    return this.http.post<MediaItem>("/api/media/import", { url, filename });
+  }
+
+  // POST /api/media/parse
+  async parse(
+    url: string,
+    options?: { videoQuality?: string; downloadMode?: "auto" | "audio" | "mute" },
+  ): Promise<ApiResponse<MediaParseResponse>> {
+    return this.http.post<MediaParseResponse>("/api/media/parse", {
+      url,
+      videoQuality: options?.videoQuality,
+      downloadMode: options?.downloadMode,
+    });
+  }
+
+  // POST /api/media/pool
+  async updatePool(
+    endpoints: Array<{
+      id?: string;
+      label?: string;
+      url: string;
+      apiKey?: string;
+      clearApiKey?: boolean;
+      enabled?: boolean;
+      builtin?: boolean;
+    }>,
+  ): Promise<ApiResponse<MediaParserPoolState>> {
+    return this.http.post<MediaParserPoolState>("/api/media/pool", { endpoints });
+  }
+
+  // POST /api/media/pool/health
+  async checkPoolHealth(): Promise<ApiResponse<MediaParserPoolState>> {
+    return this.http.post<MediaParserPoolState>("/api/media/pool/health");
+  }
+
+  // POST /api/media/pool/reset
+  async resetPool(): Promise<ApiResponse<MediaParserPoolState>> {
+    return this.http.post<MediaParserPoolState>("/api/media/pool/reset");
+  }
+
+  // DELETE /api/media?key=...
+  async delete(key: string): Promise<ApiResponse<{ success: boolean }>> {
+    return this.http.delete<{ success: boolean }>(`/api/media?key=${encodeURIComponent(key)}`);
+  }
+}
+
+/**
  * Search API methods
  */
 class SearchAPI {
@@ -660,6 +735,7 @@ export class ApiClient {
   config: ConfigAPI;
   aiConfig: AIConfigAPI;
   storage: StorageAPI;
+  media: MediaAPI;
   search: SearchAPI;
   auth: AuthAPI;
   wp: WordPressAPI;
@@ -676,6 +752,7 @@ export class ApiClient {
     this.config = new ConfigAPI(this.http);
     this.aiConfig = new AIConfigAPI(this.http);
     this.storage = new StorageAPI(this.http);
+    this.media = new MediaAPI(this.http);
     this.search = new SearchAPI(this.http);
     this.auth = new AuthAPI(this.http);
     this.wp = new WordPressAPI(this.http);

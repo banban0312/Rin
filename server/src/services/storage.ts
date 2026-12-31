@@ -1,7 +1,7 @@
 import { Hono } from "hono";
 import type { AppContext } from "../core/hono-types";
 import { profileAsync } from "../core/server-timing";
-import { getStorageObject, putStorageObject } from "../utils/storage";
+import { getStorageObject, headStorageObject, putStorageObject } from "../utils/storage";
 
 function buf2hex(buffer: ArrayBuffer) {
     return [...new Uint8Array(buffer)]
@@ -73,11 +73,16 @@ const ACTIVE_CONTENT_TYPES = new Set([
     'application/xml',
 ]);
 
-function buildPublicObjectHeaders(source: Headers) {
+function sanitizeDownloadFilename(name?: string | null) {
+    if (!name) return "";
+    return name.replace(/["\\\r\n]/g, "_").trim();
+}
+
+function buildPublicObjectHeaders(source: Headers, options?: { forceDownload?: boolean; filename?: string | null }) {
     const headers = new Headers();
     // Keep only approved metadata, including the encoding of the unchanged body.
     // Apply our security headers below instead of trusting stored values.
-    for (const name of ['Content-Encoding', 'Content-Length', 'ETag', 'Last-Modified', 'Cache-Control']) {
+    for (const name of ['Content-Encoding', 'Content-Length', 'Content-Range', 'Accept-Ranges', 'ETag', 'Last-Modified', 'Cache-Control']) {
         const value = source.get(name);
         if (value) {
             headers.set(name, value);
@@ -88,7 +93,15 @@ function buildPublicObjectHeaders(source: Headers) {
     const active = [...ACTIVE_CONTENT_TYPES].some((type) => contentType.startsWith(type));
 
     headers.set('Content-Type', active ? 'application/octet-stream' : contentType);
-    headers.set('Content-Disposition', active ? 'attachment' : 'inline');
+    if (active || options?.forceDownload) {
+        const safeName = sanitizeDownloadFilename(options?.filename);
+        headers.set(
+            'Content-Disposition',
+            safeName ? `attachment; filename="${safeName}"; filename*=UTF-8''${encodeURIComponent(safeName)}` : 'attachment'
+        );
+    } else {
+        headers.set('Content-Disposition', 'inline');
+    }
     headers.set('X-Content-Type-Options', 'nosniff');
     // Blob bodies are user supplied; never let them run script on our origin.
     headers.set('Content-Security-Policy', "default-src 'none'; sandbox");
@@ -101,6 +114,31 @@ function buildPublicObjectHeaders(source: Headers) {
 export function BlobService(): Hono {
     const app = new Hono();
 
+    app.on("HEAD", "/*", async (c: AppContext) => {
+        const env = c.get("env");
+        const key = c.req.path.replace(/^\/blob\/?/, "");
+
+        if (!key) {
+            return c.text("Blob key is required", 400);
+        }
+
+        try {
+            const response = await profileAsync(c, "blob_head", () => headStorageObject(env, decodeURIComponent(key)));
+            if (!response) {
+                return c.text("Not found", 404);
+            }
+            const forceDownload = c.req.query("download") === "1";
+            const filename = c.req.query("name");
+            return new Response(null, {
+                status: response.status,
+                headers: buildPublicObjectHeaders(response.headers, { forceDownload, filename }),
+            });
+        } catch (error) {
+            console.error("Blob head failed:", error);
+            return c.text("Blob fetch failed", 500);
+        }
+    });
+
     app.get("/*", async (c: AppContext) => {
         const env = c.get("env");
         const key = c.req.path.replace(/^\/blob\/?/, "");
@@ -110,15 +148,20 @@ export function BlobService(): Hono {
         }
 
         try {
-            const response = await profileAsync(c, "blob_fetch", () => getStorageObject(env, decodeURIComponent(key)));
+            const rangeHeader = c.req.header("range");
+            const response = await profileAsync(c, "blob_fetch", () =>
+                getStorageObject(env, decodeURIComponent(key), rangeHeader)
+            );
 
             if (!response) {
                 return c.text("Not found", 404);
             }
 
+            const forceDownload = c.req.query("download") === "1";
+            const filename = c.req.query("name");
             return new Response(response.body, {
                 status: response.status,
-                headers: buildPublicObjectHeaders(response.headers),
+                headers: buildPublicObjectHeaders(response.headers, { forceDownload, filename }),
             });
         } catch (error) {
             console.error("Blob fetch failed:", error);
