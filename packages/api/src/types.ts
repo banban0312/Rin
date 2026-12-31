@@ -346,9 +346,10 @@ export interface MediaParserPoolState {
 export interface MediaListResponse {
   r2Configured: boolean;
   dedicatedBucket: boolean;
+  isPublic: boolean;
   items: MediaItem[];
-  parserPool: MediaParserPoolState;
-  settings: MediaSettings;
+  parserPool?: MediaParserPoolState;
+  settings?: MediaSettings;
 }
 
 export interface MediaParsedItem {

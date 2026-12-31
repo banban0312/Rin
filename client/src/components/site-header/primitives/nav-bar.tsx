@@ -1,6 +1,7 @@
 import { useContext } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useLocation } from "wouter";
+import { ClientConfigContext } from "../../../state/config";
 import { ProfileContext } from "../../../state/profile";
 
 export function NavBar({
@@ -15,6 +16,8 @@ export function NavBar({
   const [location] = useLocation();
   const { t } = useTranslation();
   const profile = useContext(ProfileContext);
+  const clientConfig = useContext(ClientConfigContext);
+  const isMediaPublic = clientConfig.getBoolean("media.public");
 
   return (
     <>
@@ -31,7 +34,7 @@ export function NavBar({
         title={t("media.title")}
         selected={location === "/media" || location.startsWith("/media/")}
         href="/media"
-        when={Boolean(profile?.permission)}
+        when={Boolean(profile?.permission) || isMediaPublic}
       />
     </>
   );

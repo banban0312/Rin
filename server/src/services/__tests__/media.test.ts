@@ -71,13 +71,25 @@ function createMockR2Bucket() {
 
 function createTestApp(isAdmin: boolean) {
   const bucket = createMockR2Bucket();
-  const configMap = new Map<string, string>();
+  const configMap = new Map<string, any>();
+  const clientConfigMap = new Map<string, any>();
   const serverConfig = {
     async get(key: string) {
       return configMap.get(key);
     },
-    async set(key: string, value: string) {
+    async set(key: string, value: any) {
       configMap.set(key, value);
+    },
+  };
+  const clientConfig = {
+    async get(key: string) {
+      return clientConfigMap.get(key);
+    },
+    async getOrDefault(key: string, fallback: any) {
+      return clientConfigMap.has(key) ? clientConfigMap.get(key) : fallback;
+    },
+    async set(key: string, value: any) {
+      clientConfigMap.set(key, value);
     },
   };
   const env = {
@@ -90,10 +102,11 @@ function createTestApp(isAdmin: boolean) {
     c.set("admin", isAdmin);
     c.set("uid", isAdmin ? 1 : undefined);
     c.set("serverConfig", serverConfig as any);
+    c.set("clientConfig", clientConfig as any);
     await next();
   });
   app.route("/media", MediaService());
-  return { app, bucket, configMap, env };
+  return { app, bucket, configMap, clientConfigMap, env };
 }
 
 describe("parseByteRange", () => {
@@ -368,5 +381,84 @@ describe("MediaService", () => {
     const uploadRes = await app.request("/media/upload", { method: "POST", body: form }, env);
     expect(uploadRes.status).toBe(500);
     expect(blogBucket.store.size).toBe(0);
+  });
+
+  it("allows visitors read-only gallery access only when visibility is public without leaking admin pool", async () => {
+    const bucket = createMockR2Bucket();
+    const serverConfigMap = new Map<string, any>();
+    const clientConfigMap = new Map<string, any>();
+    const env = { MEDIA_R2_BUCKET: bucket } as unknown as Env;
+    const sharedServerConfig = {
+      async get(k: string) {
+        return serverConfigMap.get(k);
+      },
+      async set(k: string, v: any) {
+        serverConfigMap.set(k, v);
+      },
+    };
+    const sharedClientConfig = {
+      async get(k: string) {
+        return clientConfigMap.get(k);
+      },
+      async getOrDefault(k: string, fallback: any) {
+        return clientConfigMap.has(k) ? clientConfigMap.get(k) : fallback;
+      },
+      async set(k: string, v: any) {
+        clientConfigMap.set(k, v);
+      },
+    };
+
+    const app = new Hono<{ Bindings: Env; Variables: Variables }>();
+    app.use("*", async (c, next) => {
+      const isAdmin = c.req.header("x-test-admin") === "1";
+      c.set("env", env);
+      c.set("admin", isAdmin);
+      c.set("uid", isAdmin ? 1 : undefined);
+      c.set("serverConfig", sharedServerConfig as any);
+      c.set("clientConfig", sharedClientConfig as any);
+      await next();
+    });
+    app.route("/media", MediaService());
+
+    // Default private: visitor denied
+    const privateRes = await app.request("/media", { method: "GET" }, env);
+    expect(privateRes.status).toBe(403);
+
+    // Visitor cannot toggle visibility
+    const visitorToggle = await app.request(
+      "/media/visibility",
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ isPublic: true }),
+      },
+      env,
+    );
+    expect(visitorToggle.status).toBe(403);
+
+    // Admin enables public visibility
+    const adminToggle = await app.request(
+      "/media/visibility",
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "x-test-admin": "1" },
+        body: JSON.stringify({ isPublic: true }),
+      },
+      env,
+    );
+    expect(adminToggle.status).toBe(200);
+    expect((await adminToggle.json()) as any).toEqual({ isPublic: true });
+
+    // Visitor can now read gallery, but receives no parserPool or settings
+    const publicRes = await app.request("/media", { method: "GET" }, env);
+    expect(publicRes.status).toBe(200);
+    const publicData = (await publicRes.json()) as any;
+    expect(publicData.isPublic).toBe(true);
+    expect(publicData.parserPool).toBeUndefined();
+    expect(publicData.settings).toBeUndefined();
+
+    // Visitor still cannot delete even when public
+    const visitorDel = await app.request("/media?key=media/a.mp4", { method: "DELETE" }, env);
+    expect(visitorDel.status).toBe(403);
   });
 });

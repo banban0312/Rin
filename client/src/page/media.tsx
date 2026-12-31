@@ -1,10 +1,11 @@
 import type { MediaItem, MediaParsedItem, MediaParserEndpointView, MediaParserPoolState } from "@rin/api";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useContext, useEffect, useMemo, useRef, useState } from "react";
 import { Helmet } from "react-helmet";
 import { useTranslation } from "react-i18next";
 import { client } from "../app/runtime";
 import { useAlert, useConfirm } from "../components/dialog";
 import { useSiteConfig } from "../hooks/useSiteConfig";
+import { ProfileContext } from "../state/profile";
 import { timeago } from "../utils/timeago";
 
 const MAX_UPLOAD_BYTES = 80 * 1024 * 1024;
@@ -158,6 +159,8 @@ function buildEmbedSnippet(item: MediaItem): string {
 export function MediaPage() {
   const { t } = useTranslation();
   const siteConfig = useSiteConfig();
+  const profile = useContext(ProfileContext);
+  const isAdmin = Boolean(profile?.permission);
   const { showAlert, AlertUI } = useAlert();
   const { showConfirm, ConfirmUI } = useConfirm();
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -165,6 +168,8 @@ export function MediaPage() {
   const [loading, setLoading] = useState(true);
   const [r2Configured, setR2Configured] = useState(true);
   const [dedicatedBucket, setDedicatedBucket] = useState(false);
+  const [isPublic, setIsPublic] = useState(false);
+  const [togglingVisibility, setTogglingVisibility] = useState(false);
   const [items, setItems] = useState<MediaItem[]>([]);
   const [filter, setFilter] = useState<MediaFilter>("all");
   const [dragging, setDragging] = useState(false);
@@ -213,8 +218,11 @@ export function MediaPage() {
       if (data) {
         setR2Configured(data.r2Configured);
         setDedicatedBucket(Boolean(data.dedicatedBucket));
+        setIsPublic(Boolean(data.isPublic));
         setItems(data.items);
-        setParserPool(data.parserPool);
+        if (data.parserPool) {
+          setParserPool(data.parserPool);
+        }
         if (typeof data.settings?.parsedRetentionLimit === "number") {
           setParsedRetentionLimit(data.settings.parsedRetentionLimit);
         }
@@ -442,7 +450,7 @@ export function MediaPage() {
       if (error) {
         showAlert(error.value as string);
         client.media.list().then((res) => {
-          if (res.data) setParserPool(res.data.parserPool);
+          if (res.data?.parserPool) setParserPool(res.data.parserPool);
         });
         return;
       }
@@ -453,7 +461,7 @@ export function MediaPage() {
           triedCount: data.triedCount,
         });
         client.media.list().then((res) => {
-          if (res.data) setParserPool(res.data.parserPool);
+          if (res.data?.parserPool) setParserPool(res.data.parserPool);
         });
       } else {
         showAlert(t("media.parse_empty"));
@@ -541,6 +549,24 @@ export function MediaPage() {
     }
   }
 
+  async function handleToggleVisibility() {
+    if (!isAdmin || togglingVisibility) return;
+    setTogglingVisibility(true);
+    try {
+      const nextPublic = !isPublic;
+      const { data, error } = await client.media.setVisibility(nextPublic);
+      if (error) {
+        showAlert(error.value as string);
+        return;
+      }
+      if (data) {
+        setIsPublic(Boolean(data.isPublic));
+      }
+    } finally {
+      setTogglingVisibility(false);
+    }
+  }
+
   function handleDelete(item: MediaItem) {
     showConfirm(
       t("media.delete_title"),
@@ -599,39 +625,65 @@ export function MediaPage() {
 
       <main className="mx-auto w-full max-w-6xl px-3 pb-12 pt-3 sm:px-6 ani-show">
         {/* Page Header */}
-        <header className="mb-6 flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
+        <header className="mb-6 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
           <div>
             <div className="flex flex-wrap items-center gap-2.5">
               <h1 className="text-3xl font-bold tracking-tight t-primary sm:text-4xl">
                 {t("media.title")}
               </h1>
-              <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/15 px-2.5 py-0.5 text-xs font-medium text-amber-600 dark:text-amber-400">
-                <i className="ri-lock-line" aria-hidden="true" />
-                {t("visible.self_only")}
-              </span>
-              {dedicatedBucket && (
-                <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-2.5 py-0.5 text-xs font-medium text-emerald-600 dark:text-emerald-400">
+              {isAdmin && (
+                <button
+                  type="button"
+                  disabled={togglingVisibility}
+                  onClick={handleToggleVisibility}
+                  title={isPublic ? t("media.switch_to_admin_only") : t("media.switch_to_public")}
+                  className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium transition-all duration-200 disabled:opacity-50 ${
+                    isPublic
+                      ? "bg-emerald-500/15 text-emerald-600 hover:bg-emerald-500/25 dark:text-emerald-400"
+                      : "bg-amber-500/15 text-amber-600 hover:bg-amber-500/25 dark:text-amber-400"
+                  }`}
+                >
+                  <i
+                    className={
+                      togglingVisibility
+                        ? "ri-loader-4-line animate-spin"
+                        : isPublic
+                          ? "ri-global-line"
+                          : "ri-lock-line"
+                    }
+                    aria-hidden="true"
+                  />
+                  <span>{isPublic ? t("media.visibility_public") : t("media.visibility_admin_only")}</span>
+                  <span className="opacity-70">·</span>
+                  <span className="underline underline-offset-2">
+                    {isPublic ? t("media.switch_to_admin_only") : t("media.switch_to_public")}
+                  </span>
+                </button>
+              )}
+              {isAdmin && dedicatedBucket && (
+                <span className="inline-flex items-center gap-1 rounded-full bg-secondary px-2.5 py-1 text-xs font-medium text-neutral-600 dark:text-neutral-300">
                   <i className="ri-hard-drive-2-line" aria-hidden="true" />
                   {t("media.dedicated_bucket")}
                 </span>
               )}
             </div>
             <p className="mt-2 max-w-2xl text-sm text-neutral-500 dark:text-neutral-400">
-              {t("admin.media_description")}
+              {isAdmin ? t("admin.media_description") : t("media.public_subtitle")}
             </p>
           </div>
         </header>
 
         <div className="space-y-6">
-          {!r2Configured && (
+          {isAdmin && !r2Configured && (
             <div className="rounded-2xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-sm text-amber-700 dark:text-amber-300">
               <i className="ri-error-warning-line mr-2" />
               {t("media.r2_missing")}
             </div>
           )}
 
-          {/* Top Workspace: R2 Upload + Platform Parser */}
-          <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
+          {/* Top Workspace: R2 Upload + Platform Parser (Admin Only) */}
+          {isAdmin && (
+            <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
             {/* Card 1: Upload to R2 & Direct URL Import */}
             <section className="flex flex-col justify-between rounded-2xl border border-black/10 bg-w p-4 sm:p-5 dark:border-white/10">
               <div>
@@ -994,9 +1046,10 @@ export function MediaPage() {
                 </div>
               )}
             </section>
-          </div>
+            </div>
+          )}
 
-          {/* Bottom Section: Private R2 Media Gallery */}
+          {/* Bottom Section: Private/Public R2 Media Gallery */}
           <section className="rounded-2xl border border-black/10 bg-w p-4 sm:p-6 dark:border-white/10">
             <div className="flex flex-col gap-3 pb-4 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
               <div className="flex flex-wrap items-center gap-2.5">
@@ -1007,19 +1060,21 @@ export function MediaPage() {
               </div>
 
               <div className="flex flex-wrap items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => setAutoDeleteAfterDownload((v) => !v)}
-                  title={t("media.auto_delete_hint")}
-                  className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-medium transition ${
-                    autoDeleteAfterDownload
-                      ? "bg-amber-500 text-white hover:bg-amber-600"
-                      : "bg-secondary text-neutral-600 hover:bg-neutral-200 dark:text-neutral-300 dark:hover:bg-neutral-700"
-                  }`}
-                >
-                  <i className={autoDeleteAfterDownload ? "ri-delete-bin-6-line" : "ri-download-cloud-2-line"} />
-                  {t("media.auto_delete_toggle")}
-                </button>
+                {isAdmin && (
+                  <button
+                    type="button"
+                    onClick={() => setAutoDeleteAfterDownload((v) => !v)}
+                    title={t("media.auto_delete_hint")}
+                    className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-medium transition ${
+                      autoDeleteAfterDownload
+                        ? "bg-amber-500 text-white hover:bg-amber-600"
+                        : "bg-secondary text-neutral-600 hover:bg-neutral-200 dark:text-neutral-300 dark:hover:bg-neutral-700"
+                    }`}
+                  >
+                    <i className={autoDeleteAfterDownload ? "ri-delete-bin-6-line" : "ri-download-cloud-2-line"} />
+                    {t("media.auto_delete_toggle")}
+                  </button>
+                )}
                 <div className="flex flex-wrap items-center gap-1.5">
                   {(["all", "video", "image", "other"] as MediaFilter[]).map((key) => (
                     <button
@@ -1149,7 +1204,7 @@ export function MediaPage() {
                             <i className={embedCopied ? "ri-check-line" : "ri-code-s-slash-line"} />
                             {embedCopied ? t("media.copied") : t("media.copy_embed")}
                           </button>
-                          {autoDeleteAfterDownload ? (
+                          {isAdmin && autoDeleteAfterDownload ? (
                             <button
                               type="button"
                               disabled={Boolean(downloadingKeys[item.key])}
@@ -1169,16 +1224,20 @@ export function MediaPage() {
                               {t("media.download")}
                             </a>
                           )}
-                          <div className="flex-1" />
-                          <button
-                            type="button"
-                            onClick={() => handleDelete(item)}
-                            title={t("delete.title")}
-                            aria-label={t("delete.title")}
-                            className="inline-flex items-center justify-center rounded-xl bg-secondary px-2.5 py-2 text-xs font-medium text-red-500 transition hover:bg-red-500/10 sm:py-1.5"
-                          >
-                            <i className="ri-delete-bin-line" />
-                          </button>
+                          {isAdmin && (
+                            <>
+                              <div className="flex-1" />
+                              <button
+                                type="button"
+                                onClick={() => handleDelete(item)}
+                                title={t("delete.title")}
+                                aria-label={t("delete.title")}
+                                className="inline-flex items-center justify-center rounded-xl bg-secondary px-2.5 py-2 text-xs font-medium text-red-500 transition hover:bg-red-500/10 sm:py-1.5"
+                              >
+                                <i className="ri-delete-bin-line" />
+                              </button>
+                            </>
+                          )}
                         </div>
                       </div>
                     </article>

@@ -15,6 +15,7 @@ export const CLIENT_CONFIG_DEFAULTS = new Map(
     "comment.enabled": true,
     "turnstile.site_key": "",
     "login.enabled": true,
+    "media.public": false,
     "site.name": "Rin",
     "site.description": "A lightweight personal blogging system",
     "site.avatar": "",

@@ -619,6 +619,11 @@ class MediaAPI {
     return this.http.post<MediaSettings>("/api/media/settings", { parsedRetentionLimit });
   }
 
+  // POST /api/media/visibility
+  async setVisibility(isPublic: boolean): Promise<ApiResponse<{ isPublic: boolean }>> {
+    return this.http.post<{ isPublic: boolean }>("/api/media/visibility", { isPublic });
+  }
+
   // POST /api/media/parse
   async parse(
     url: string,

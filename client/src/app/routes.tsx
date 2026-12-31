@@ -30,12 +30,15 @@ import { SearchPage } from "../page/search";
 import { Settings } from "../page/settings";
 import { TimelinePage } from "../page/timeline";
 import { WritingPage } from "../page/writing";
+import { ClientConfigContext } from "../state/config";
 import { ProfileContext } from "../state/profile";
 import { tryInt } from "../utils/int";
 import { useTranslation } from "react-i18next";
 
 export function AppRoutes() {
   const { t } = useTranslation();
+  const clientConfig = useContext(ClientConfigContext);
+  const isMediaPublic = clientConfig.getBoolean("media.public");
 
   return (
     <Switch>
@@ -55,7 +58,7 @@ export function AppRoutes() {
         <FriendsPage />
       </AppRoute>
 
-      <AppRoute path="/media" requirePermission>
+      <AppRoute path="/media" requirePermission={!isMediaPublic}>
         <MediaPage />
       </AppRoute>
 

@@ -17,7 +17,21 @@ import {
 export const MEDIA_PREFIX = "media/";
 const MAX_MEDIA_BYTES = 80 * 1024 * 1024; // 80 MB
 const PARSED_RETENTION_KEY = "media.parsed_retention_limit";
+const MEDIA_PUBLIC_CONFIG_KEY = "media.public";
 const DEFAULT_PARSED_RETENTION_LIMIT = 3;
+
+async function getMediaIsPublic(clientConfig?: { getOrDefault?: (k: string, d: any) => Promise<any>; get?: (k: string) => Promise<any> }): Promise<boolean> {
+  if (!clientConfig) return false;
+  if (typeof clientConfig.getOrDefault === "function") {
+    const val = await clientConfig.getOrDefault(MEDIA_PUBLIC_CONFIG_KEY, false);
+    return val === true || val === "true";
+  }
+  if (typeof clientConfig.get === "function") {
+    const val = await clientConfig.get(MEDIA_PUBLIC_CONFIG_KEY);
+    return val === true || val === "true";
+  }
+  return false;
+}
 
 function resolveMediaBucket(env: Env): R2Bucket | undefined {
   return env.MEDIA_R2_BUCKET;
@@ -221,37 +235,30 @@ export function MediaService(): Hono<{
     Variables: Variables;
   }>();
 
-  // GET /media - List R2 staged media & Cobalt config status
-  app.get(
-    "/",
-    adminOnly(async (c) => {
-      const env = c.get("env");
-      const serverConfig = c.get("serverConfig");
-      const origin = new URL(c.req.url).origin;
+  // GET /media - List R2 staged media (public read-only when media.public=true, otherwise admin-only)
+  app.get("/", async (c) => {
+    const env = c.get("env");
+    const admin = Boolean(c.get("admin"));
+    const clientConfig = c.get("clientConfig");
+    const serverConfig = c.get("serverConfig");
+    const origin = new URL(c.req.url).origin;
 
-      const [pool, parsedRetentionLimit] = await Promise.all([
-        loadParserPool(serverConfig),
-        getParsedRetentionLimit(serverConfig),
-      ]);
-      const bucket = resolveMediaBucket(env);
+    const isPublic = await getMediaIsPublic(clientConfig);
+    if (!admin && !isPublic) {
+      return c.text("Permission denied", 403);
+    }
 
-      if (!bucket) {
-        return c.json({
-          r2Configured: false,
-          dedicatedBucket: false,
-          items: [],
-          parserPool: serializeParserPool(pool),
-          settings: { parsedRetentionLimit },
-        });
-      }
+    const bucket = resolveMediaBucket(env);
+    let items: ReturnType<typeof buildMediaItem>[] = [];
 
+    if (bucket) {
       const listed = await bucket.list({
         prefix: MEDIA_PREFIX,
         limit: 200,
         include: ["httpMetadata", "customMetadata"],
       });
 
-      const items = listed.objects
+      items = listed.objects
         .slice()
         .sort((a, b) => b.uploaded.getTime() - a.uploaded.getTime())
         .map((obj) => {
@@ -272,14 +279,47 @@ export function MediaService(): Hono<{
             source,
           });
         });
+    }
 
+    if (!admin) {
       return c.json({
-        r2Configured: true,
+        r2Configured: Boolean(bucket),
         dedicatedBucket: Boolean(env.MEDIA_R2_BUCKET),
+        isPublic: true,
         items,
-        parserPool: serializeParserPool(pool),
-        settings: { parsedRetentionLimit },
       });
+    }
+
+    const [pool, parsedRetentionLimit] = await Promise.all([
+      loadParserPool(serverConfig),
+      getParsedRetentionLimit(serverConfig),
+    ]);
+
+    return c.json({
+      r2Configured: Boolean(bucket),
+      dedicatedBucket: Boolean(env.MEDIA_R2_BUCKET),
+      isPublic,
+      items,
+      parserPool: serializeParserPool(pool),
+      settings: { parsedRetentionLimit },
+    });
+  });
+
+  // POST /media/visibility - Toggle media library public/admin-only visibility
+  app.post(
+    "/visibility",
+    adminOnly(async (c) => {
+      const clientConfig = c.get("clientConfig");
+      let payload: { isPublic?: boolean };
+      try {
+        payload = await c.req.json();
+      } catch {
+        return c.text("Invalid JSON body", 400);
+      }
+
+      const isPublic = Boolean(payload.isPublic);
+      await clientConfig.set(MEDIA_PUBLIC_CONFIG_KEY, isPublic);
+      return c.json({ isPublic });
     }, { message: "Permission denied", status: 403 }),
   );
 
