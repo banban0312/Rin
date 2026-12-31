@@ -49,13 +49,29 @@ const POOL_CONFIG_KEY = "media.parser.pool";
 const LEGACY_COBALT_URL_KEY = "media.cobalt.url";
 const LEGACY_COBALT_API_KEY = "media.cobalt.api_key";
 const COOLDOWN_MS = 5 * 60 * 1000; // 5 minutes
-const PARSE_TIMEOUT_MS = 12_000;
+export const PARSE_TIMEOUT_MS = 65_000; // >= 60s per node before failover
 const HEALTH_TIMEOUT_MS = 6_000;
 
 export const DEFAULT_FREE_PARSER_ENDPOINTS: StoredParserEndpoint[] = [
   {
+    id: "builtin-liubquanti",
+    label: "Cobalt 节点 #1 (liubquanti)",
+    url: "https://api.cobalt.liubquanti.click",
+    enabled: true,
+    builtin: true,
+    status: "unknown",
+  },
+  {
+    id: "builtin-xenon",
+    label: "Cobalt 节点 #2 (xenon.zone)",
+    url: "https://rue-cobalt.xenon.zone",
+    enabled: true,
+    builtin: true,
+    status: "unknown",
+  },
+  {
     id: "builtin-meowing",
-    label: "Cobalt 社区节点 #1 (meowing.de)",
+    label: "Cobalt 社区节点 #3 (meowing.de)",
     url: "https://cobalt.meowing.de",
     enabled: true,
     builtin: true,
@@ -63,7 +79,7 @@ export const DEFAULT_FREE_PARSER_ENDPOINTS: StoredParserEndpoint[] = [
   },
   {
     id: "builtin-canine",
-    label: "Cobalt 社区节点 #2 (canine.tools)",
+    label: "Cobalt 社区节点 #4 (canine.tools)",
     url: "https://cobalt.canine.tools",
     enabled: true,
     builtin: true,
@@ -71,7 +87,7 @@ export const DEFAULT_FREE_PARSER_ENDPOINTS: StoredParserEndpoint[] = [
   },
   {
     id: "builtin-kwiatekmiki",
-    label: "Cobalt 社区节点 #3 (kwiatekmiki)",
+    label: "Cobalt 社区节点 #5 (kwiatekmiki)",
     url: "https://cobalt-api.kwiatekmiki.com",
     enabled: true,
     builtin: true,
@@ -79,7 +95,7 @@ export const DEFAULT_FREE_PARSER_ENDPOINTS: StoredParserEndpoint[] = [
   },
   {
     id: "builtin-timelessnesses",
-    label: "Cobalt 社区节点 #4 (timelessnesses)",
+    label: "Cobalt 社区节点 #6 (timelessnesses)",
     url: "https://cobalt.api.timelessnesses.me",
     enabled: true,
     builtin: true,
@@ -127,18 +143,21 @@ export function cloneDefaultPool(): StoredParserEndpoint[] {
 
 export async function loadParserPool(serverConfig: ConfigStoreLike): Promise<StoredParserEndpoint[]> {
   const raw = await serverConfig.get(POOL_CONFIG_KEY);
+  let parsed: unknown = raw;
   if (typeof raw === "string" && raw.trim()) {
     try {
-      const parsed = JSON.parse(raw);
-      if (Array.isArray(parsed)) {
-        return parsed.filter(
-          (item): item is StoredParserEndpoint =>
-            Boolean(item && typeof item.id === "string" && typeof item.url === "string"),
-        );
-      }
+      parsed = JSON.parse(raw);
     } catch {
-      // Fall through to legacy / defaults
+      parsed = null;
     }
+  }
+  if (Array.isArray(parsed)) {
+    return parsed
+      .filter(
+        (item): item is StoredParserEndpoint =>
+          Boolean(item && typeof item.id === "string" && typeof item.url === "string"),
+      )
+      .map((item) => ({ ...item }));
   }
 
   // Migrate legacy single Cobalt URL if present
@@ -170,7 +189,7 @@ export async function saveParserPool(
   serverConfig: ConfigStoreLike,
   endpoints: StoredParserEndpoint[],
 ): Promise<void> {
-  await serverConfig.set(POOL_CONFIG_KEY, JSON.stringify(endpoints));
+  await serverConfig.set(POOL_CONFIG_KEY, endpoints);
 }
 
 export function mergeParserPoolUpdate(

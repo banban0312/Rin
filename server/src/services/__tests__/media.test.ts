@@ -1,7 +1,7 @@
 import { describe, expect, it, beforeEach } from "bun:test";
 import { Hono } from "hono";
 import { MediaService } from "../media";
-import { parseWithFailoverPool, saveParserPool } from "../media-parser-pool";
+import { PARSE_TIMEOUT_MS, parseWithFailoverPool, saveParserPool } from "../media-parser-pool";
 import { parseByteRange } from "../../utils/storage";
 import type { Variables } from "../../core/hono-types";
 
@@ -75,10 +75,16 @@ function createTestApp(isAdmin: boolean) {
   const clientConfigMap = new Map<string, any>();
   const serverConfig = {
     async get(key: string) {
-      return configMap.get(key);
+      const raw = configMap.get(key);
+      if (typeof raw !== "string") return raw;
+      try {
+        return JSON.parse(raw);
+      } catch {
+        return raw;
+      }
     },
     async set(key: string, value: any) {
-      configMap.set(key, value);
+      configMap.set(key, typeof value === "string" ? value : JSON.stringify(value));
     },
   };
   const clientConfig = {
@@ -460,5 +466,47 @@ describe("MediaService", () => {
     // Visitor still cannot delete even when public
     const visitorDel = await app.request("/media?key=media/a.mp4", { method: "DELETE" }, env);
     expect(visitorDel.status).toBe(403);
+  });
+
+  it("persists added endpoints across reloads when serverConfig deserializes JSON arrays, with >= 60s timeout", async () => {
+    expect(PARSE_TIMEOUT_MS).toBeGreaterThanOrEqual(60_000);
+
+    const { app, env } = adminCtx;
+    const initialRes = await app.request("/media", { method: "GET" }, env);
+    const initial = (await initialRes.json()) as any;
+    expect(initial.parserPool.endpoints[0].url).toBe("https://api.cobalt.liubquanti.click");
+    expect(initial.parserPool.endpoints[1].url).toBe("https://rue-cobalt.xenon.zone");
+    expect(initial.parserPool.endpoints.length).toBe(6);
+
+    // Add a custom node on top and verify a subsequent GET /media (page refresh) still returns 7 nodes
+    const saveRes = await app.request(
+      "/media/pool",
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          endpoints: [
+            { url: "https://custom-top.example.com", label: "Custom Top", enabled: true },
+            ...initial.parserPool.endpoints.map((e: any) => ({
+              id: e.id,
+              label: e.label,
+              url: e.url,
+              enabled: e.enabled,
+              builtin: e.builtin,
+            })),
+          ],
+        }),
+      },
+      env,
+    );
+    expect(saveRes.status).toBe(200);
+
+    const reloadRes = await app.request("/media", { method: "GET" }, env);
+    expect(reloadRes.status).toBe(200);
+    const reloaded = (await reloadRes.json()) as any;
+    expect(reloaded.parserPool.endpoints.length).toBe(7);
+    expect(reloaded.parserPool.endpoints[0].url).toBe("https://custom-top.example.com");
+    expect(reloaded.parserPool.endpoints[1].url).toBe("https://api.cobalt.liubquanti.click");
+    expect(reloaded.parserPool.endpoints[2].url).toBe("https://rue-cobalt.xenon.zone");
   });
 });
