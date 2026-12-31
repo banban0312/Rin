@@ -579,7 +579,11 @@
   "uploading": "Uploading...",
   "url": "Site URL",
   "visible": {
-    "self_only": "Visible to self only"
+    "self_only": "Visible to self only",
+    "public": "Public",
+    "make_public": "Make public",
+    "make_private": "Make private",
+    "public_only": "Public only"
   },
   "write_new": "New article",
   "writing": "Writing",

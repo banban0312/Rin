@@ -4,7 +4,7 @@ import {
     feedUpdateSchema,
 } from "@rin/api";
 import type { CreateFeedRequest, UpdateFeedRequest } from "@rin/api";
-import { and, asc, count, desc, eq, gt, lt } from "drizzle-orm";
+import { and, asc, count, desc, eq, gt, lt, or } from "drizzle-orm";
 import { Hono } from "hono";
 import type { Variables } from "../core/hono-types";
 import { adminOnly, userOnly, withJsonBody } from "../core/route-boundaries";
@@ -81,14 +81,17 @@ export function FeedService(): Hono<{
         const limit = c.req.query('limit');
         const type = c.req.query('type');
 
-        if ((type === 'draft' || type === 'unlisted') && !admin) {
+        if ((type === 'draft' || type === 'unlisted' || type === 'all') && !admin) {
             return c.text('Permission denied', 403);
         }
 
         const page_num = parsePositiveInteger(page, 1) - 1;
         const limit_num = parsePositiveInteger(limit, 20, 50);
+        const isPublicList = type === undefined || type === 'normal' || type === '';
         const cacheKey = `feeds_${type}_${page_num}_${limit_num}`;
-        const cached = await profileAsync(c, 'feed_list_cache_get', () => cache.get(cacheKey));
+        const cached = isPublicList
+            ? await profileAsync(c, 'feed_list_cache_get', () => cache.get(cacheKey))
+            : null;
 
         if (cached) {
             return c.json(cached);
@@ -98,7 +101,9 @@ export function FeedService(): Hono<{
             ? eq(feeds.draft, 1)
             : type === 'unlisted'
                 ? and(eq(feeds.draft, 0), eq(feeds.listed, 0))
-                : and(eq(feeds.draft, 0), eq(feeds.listed, 1));
+                : type === 'all'
+                    ? or(eq(feeds.draft, 1), eq(feeds.listed, 1))
+                    : and(eq(feeds.draft, 0), eq(feeds.listed, 1));
 
         const size = await profileAsync(c, 'feed_list_count', () => db.select({ count: count() }).from(feeds).where(where));
 

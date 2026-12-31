@@ -135,6 +135,73 @@ describe('FeedService', () => {
             const data = await res.json() as any;
             expect(data.size).toBe(1);
         });
+
+        it('should deny type=all for non-admin users', async () => {
+            const res = await app.request('/?type=all', { method: 'GET' }, env);
+            expect(res.status).toBe(403);
+        });
+
+        it('should allow admin to list public and private feeds together with type=all while excluding unlisted', async () => {
+            await app.request('/', {
+                method: 'POST',
+                headers: {
+                    'Authorization': 'Bearer mock_token_1',
+                    'Content-Type': 'application/json',
+                },
+                body: JSON.stringify({
+                    title: 'Public Feed',
+                    content: 'Public Content',
+                    listed: true,
+                    draft: false,
+                    tags: [],
+                }),
+            }, env);
+            await app.request('/', {
+                method: 'POST',
+                headers: {
+                    'Authorization': 'Bearer mock_token_1',
+                    'Content-Type': 'application/json',
+                },
+                body: JSON.stringify({
+                    title: 'Private Feed',
+                    content: 'Private Content',
+                    listed: true,
+                    draft: true,
+                    tags: [],
+                }),
+            }, env);
+            await app.request('/', {
+                method: 'POST',
+                headers: {
+                    'Authorization': 'Bearer mock_token_1',
+                    'Content-Type': 'application/json',
+                },
+                body: JSON.stringify({
+                    title: 'Unlisted Feed',
+                    content: 'Unlisted Content',
+                    listed: false,
+                    draft: false,
+                    tags: [],
+                }),
+            }, env);
+
+            const adminRes = await app.request('/?type=all', {
+                method: 'GET',
+                headers: { 'Authorization': 'Bearer mock_token_1' },
+            }, env);
+            expect(adminRes.status).toBe(200);
+            const adminData = await adminRes.json() as any;
+            expect(adminData.size).toBe(2);
+            const titles = adminData.data.map((f: any) => f.title).sort();
+            expect(titles).toEqual(['Private Feed', 'Public Feed']);
+
+            // Public listing must still only expose the public feed
+            const publicRes = await app.request('/', { method: 'GET' }, env);
+            expect(publicRes.status).toBe(200);
+            const publicData = await publicRes.json() as any;
+            expect(publicData.size).toBe(1);
+            expect(publicData.data[0].title).toBe('Public Feed');
+        });
     });
 
     describe('GET /:id - Get single feed', () => {

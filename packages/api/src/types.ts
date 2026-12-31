@@ -38,6 +38,8 @@ export interface Feed {
   pv: number;
   uv: number;
   top?: number;
+  draft?: number;
+  listed?: number;
   /** Unix seconds when scheduled to publish, otherwise null. */
   publishAt: number | null;
 }
@@ -59,6 +61,9 @@ export interface FeedListResponse {
     updatedAt: string;
     pv: number;
     uv: number;
+    top?: number;
+    draft?: number;
+    listed?: number;
     publishAt: number | null;
   }>;
   hasNext: boolean;

@@ -579,7 +579,11 @@
   "uploading": "上傳中",
   "url": "網站 URL",
   "visible": {
-    "self_only": "僅自己可見"
+    "self_only": "僅自己可見",
+    "public": "已公開",
+    "make_public": "公開展示",
+    "make_private": "設為私密",
+    "public_only": "僅公開"
   },
   "write_new": "新增文章",
   "writing": "寫作",

@@ -44,6 +44,8 @@ export function FeedPage({ id, TOC, clean }: { id: string, TOC: () => JSX.Elemen
   const { showAlert, AlertUI } = useAlert();
   const { showConfirm, ConfirmUI } = useConfirm();
   const [top, setTop] = useState<number>(0);
+  const [draft, setDraft] = useState<number>(0);
+  const [togglingVisibility, setTogglingVisibility] = useState(false);
   const config = useContext(ClientConfigContext);
   const counterEnabled = config.getBoolean('counter.enabled');
   const hasAISummary = Boolean(feed?.ai_summary?.trim());
@@ -89,6 +91,36 @@ export function FeedPage({ id, TOC, clean }: { id: string, TOC: () => JSX.Elemen
           });
       })
   }
+  async function toggleVisibility() {
+    if (!feed || togglingVisibility) return;
+    const isPrivate = draft === 1;
+    const nextDraft = !isPrivate;
+    setTogglingVisibility(true);
+    try {
+      const { error } = await client.feed.update(feed.id, {
+        draft: nextDraft,
+        listed: isPrivate ? true : feed.listed !== 0,
+        ...(nextDraft ? {} : { publishAt: 0 }),
+      });
+      if (error) {
+        showAlert(error.value as string);
+        return;
+      }
+      setDraft(nextDraft ? 1 : 0);
+      setFeed((prev) =>
+        prev
+          ? {
+              ...prev,
+              draft: nextDraft ? 1 : 0,
+              listed: isPrivate ? 1 : prev.listed,
+              publishAt: nextDraft ? prev.publishAt : null,
+            }
+          : prev
+      );
+    } finally {
+      setTogglingVisibility(false);
+    }
+  }
   useEffect(() => {
     if (ref.current == id) return;
     setFeed(undefined);
@@ -103,6 +135,7 @@ export function FeedPage({ id, TOC, clean }: { id: string, TOC: () => JSX.Elemen
           setTimeout(() => {
             setFeed(data as any);
             setTop(data.top || 0);
+            setDraft((data as any).draft === 1 ? 1 : 0);
             const headImageUrl = extractFirstMarkdownImageUrl(data.content);
             if (headImageUrl) {
               setHeadImage(headImageUrl);
@@ -223,16 +256,31 @@ export function FeedPage({ id, TOC, clean }: { id: string, TOC: () => JSX.Elemen
                         {feed.uv}
                       </span>
                     </p>}
-                    <div className="flex flex-row items-center">
+                    <div className="flex flex-row items-center gap-2 flex-wrap">
                       <h1 className="text-2xl font-bold t-primary break-all">
                         {feed.title}
                       </h1>
+                      {profile?.permission && draft === 1 && (
+                        <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/15 px-2.5 py-0.5 text-xs font-medium text-amber-600 dark:text-amber-400">
+                          <i className="ri-lock-line" aria-hidden="true" />
+                          {t("visible.self_only")}
+                        </span>
+                      )}
                       <div className="flex-1 w-0" />
                     </div>
                   </div>
                   <div className="pt-2">
                     {profile?.permission && (
                       <div className="flex gap-2">
+                        <button
+                          aria-label={draft === 1 ? t("visible.make_public") : t("visible.make_private")}
+                          title={draft === 1 ? t("visible.make_public") : t("visible.make_private")}
+                          disabled={togglingVisibility}
+                          onClick={toggleVisibility}
+                          className={`flex-1 flex flex-col items-end justify-center px-2 py rounded-full transition disabled:opacity-50 ${draft === 1 ? "bg-amber-500 text-white hover:bg-amber-600" : "bg-secondary bg-button dark:text-neutral-400"}`}
+                        >
+                          <i className={draft === 1 ? "ri-lock-line" : "ri-global-line"} />
+                        </button>
                         <button
                           aria-label={top > 0 ? t("untop.title") : t("top.title")}
                           onClick={topFeed}

@@ -103,9 +103,12 @@ export type FeedCardProps = {
     publishAt?: number | null;
     preview?: boolean;
     variant?: FeedCardVariant;
+    /** When provided (admin view), renders a one-click public/private toggle button on the card. */
+    onToggleVisibility?: () => void;
+    togglingVisibility?: boolean;
 };
 
-export function FeedCard({ id, title, avatar, draft, listed, top, summary, hashtags, createdAt, updatedAt, publishAt, preview = false, variant }: FeedCardProps) {
+export function FeedCard({ id, title, avatar, draft, listed, top, summary, hashtags, createdAt, updatedAt, publishAt, preview = false, variant, onToggleVisibility, togglingVisibility = false }: FeedCardProps) {
     const { t } = useTranslation();
     const siteConfig = useSiteConfig();
     const safeHashtags = Array.isArray(hashtags) ? hashtags : [];
@@ -130,16 +133,46 @@ export function FeedCard({ id, title, avatar, draft, listed, top, summary, hasht
                         </span>
                     }
                 </p>
-                <p className={`space-x-2 ${styles.meta} ${activeVariant === "editorial" ? "mt-2" : ""}`}>
-                    {draft === 1 && <span>{t("draft")}</span>}
+                <div className={`flex flex-wrap items-center gap-2 ${styles.meta} ${activeVariant === "editorial" ? "mt-2" : "mt-1"}`}>
+                    {draft === 1 && (
+                        <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/15 px-2 py-0.5 text-xs font-medium normal-case tracking-normal text-amber-600 dark:text-amber-400">
+                            <i className="ri-lock-line" aria-hidden="true" />
+                            {t("visible.self_only")}
+                        </span>
+                    )}
+                    {onToggleVisibility && draft !== 1 && listed !== 0 && (
+                        <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-2 py-0.5 text-xs font-medium normal-case tracking-normal text-emerald-600 dark:text-emerald-400">
+                            <i className="ri-global-line" aria-hidden="true" />
+                            {t("visible.public")}
+                        </span>
+                    )}
                     {draft === 1 && typeof publishAt === 'number' && publishAt > 0 && publishAt * 1000 > Date.now() && (
-                        <span className="text-theme" title={new Date(publishAt * 1000).toLocaleString()}>
+                        <span className="text-theme normal-case tracking-normal" title={new Date(publishAt * 1000).toLocaleString()}>
                             {t('feed_card.scheduled$time', { time: new Date(publishAt * 1000).toLocaleString() })}
                         </span>
                     )}
                     {listed === 0 && <span>{t("unlisted")}</span>}
                     {top === 1 && <span className="text-theme">{t('article.top.title')}</span>}
-                </p>
+                    {onToggleVisibility && (
+                        <button
+                            type="button"
+                            disabled={togglingVisibility}
+                            onClick={(e) => {
+                                e.preventDefault();
+                                e.stopPropagation();
+                                onToggleVisibility();
+                            }}
+                            className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-medium normal-case tracking-normal transition disabled:opacity-50 ${
+                                draft === 1
+                                    ? "bg-theme text-white hover:bg-theme-hover active:bg-theme-active"
+                                    : "bg-secondary text-neutral-600 hover:bg-neutral-200 dark:text-neutral-300 dark:hover:bg-neutral-700"
+                            }`}
+                        >
+                            <i className={draft === 1 ? "ri-eye-line" : "ri-eye-off-line"} aria-hidden="true" />
+                            {draft === 1 ? t("visible.make_public") : t("visible.make_private")}
+                        </button>
+                    )}
+                </div>
                 <p className={`whitespace-pre-line break-words [overflow-wrap:anywhere] ${styles.summary} ${activeVariant === "editorial" ? "mt-4 max-w-3xl" : ""}`}>{summary}</p>
                 {safeHashtags.length > 0 &&
                     <div className={`flex flex-row flex-wrap justify-start gap-2 ${activeVariant === "editorial" ? "mt-4" : "mt-2 gap-x-2"}`}>

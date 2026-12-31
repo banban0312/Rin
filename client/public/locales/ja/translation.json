@@ -570,7 +570,11 @@
   "uploading": "アップロード中",
   "url": "サイトURL",
   "visible": {
-    "self_only": "自分のみ可視"
+    "self_only": "自分のみ可視",
+    "public": "公開中",
+    "make_public": "公開する",
+    "make_private": "非公開にする",
+    "public_only": "公開のみ"
   },
   "write_new": "新規記事",
   "writing": "執筆",
