@@ -20,7 +20,7 @@ const PARSED_RETENTION_KEY = "media.parsed_retention_limit";
 const DEFAULT_PARSED_RETENTION_LIMIT = 3;
 
 function resolveMediaBucket(env: Env): R2Bucket | undefined {
-  return env.MEDIA_R2_BUCKET || env.R2_BUCKET;
+  return env.MEDIA_R2_BUCKET;
 }
 
 function getMediaExternalUrl(env: Env, key: string, origin: string): string {

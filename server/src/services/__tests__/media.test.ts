@@ -81,7 +81,7 @@ function createTestApp(isAdmin: boolean) {
     },
   };
   const env = {
-    R2_BUCKET: bucket,
+    MEDIA_R2_BUCKET: bucket,
   } as unknown as Env;
 
   const app = new Hono<{ Bindings: Env; Variables: Variables }>();
@@ -331,5 +331,42 @@ describe("MediaService", () => {
     const listRes = await app.request("/media", { method: "GET" }, env);
     const listData = (await listRes.json()) as any;
     expect(listData.settings.parsedRetentionLimit).toBe(5);
+  });
+
+  it("never falls back to blog R2_BUCKET when MEDIA_R2_BUCKET is unbound", async () => {
+    const blogBucket = createMockR2Bucket();
+    const configMap = new Map<string, string>();
+    const env = {
+      R2_BUCKET: blogBucket,
+    } as unknown as Env;
+
+    const app = new Hono<{ Bindings: Env; Variables: Variables }>();
+    app.use("*", async (c, next) => {
+      c.set("env", env);
+      c.set("admin", true);
+      c.set("uid", 1);
+      c.set("serverConfig", {
+        async get(k: string) {
+          return configMap.get(k);
+        },
+        async set(k: string, v: string) {
+          configMap.set(k, v);
+        },
+      } as any);
+      await next();
+    });
+    app.route("/media", MediaService());
+
+    const listRes = await app.request("/media", { method: "GET" }, env);
+    expect(listRes.status).toBe(200);
+    const listData = (await listRes.json()) as any;
+    expect(listData.r2Configured).toBe(false);
+    expect(listData.items).toEqual([]);
+
+    const form = new FormData();
+    form.append("file", new File([new Uint8Array([1, 2])], "blocked.mp4", { type: "video/mp4" }));
+    const uploadRes = await app.request("/media/upload", { method: "POST", body: form }, env);
+    expect(uploadRes.status).toBe(500);
+    expect(blogBucket.store.size).toBe(0);
   });
 });

@@ -164,7 +164,7 @@ export function parseByteRange(rangeHeader: string, totalSize: number): ParsedBy
 }
 
 function resolveR2BucketForKey(env: Env, storageKey: string): R2Bucket | undefined {
-  if (storageKey.startsWith("media/") && env.MEDIA_R2_BUCKET) {
+  if (storageKey.startsWith("media/")) {
     return env.MEDIA_R2_BUCKET;
   }
   return env.R2_BUCKET;

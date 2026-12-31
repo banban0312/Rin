@@ -588,7 +588,7 @@
   },
   "media": {
     "title": "媒体库",
-    "r2_missing": "当前未绑定 R2 存储桶（R2_BUCKET），暂无法使用媒体暂存功能。",
+    "r2_missing": "当前未绑定独立媒体桶（MEDIA_R2_BUCKET），请先在 GitHub Variables 配置 MEDIA_R2_BUCKET_NAME 并重新部署。",
     "upload_title": "上传暂存到 R2",
     "upload_subtitle": "上传后自动映射独立外链 URL，可贴到站外任意位置",
     "drop_hint": "点击或拖拽视频 / 图片到这里上传",

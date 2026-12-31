@@ -1,5 +1,7 @@
+import { useContext } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useLocation } from "wouter";
+import { ProfileContext } from "../../../state/profile";
 
 export function NavBar({
   menu,
@@ -12,6 +14,7 @@ export function NavBar({
 }) {
   const [location] = useLocation();
   const { t } = useTranslation();
+  const profile = useContext(ProfileContext);
 
   return (
     <>
@@ -21,6 +24,15 @@ export function NavBar({
       <NavItem menu={menu} onClick={onClick} itemClassName={itemClassName} title={t("hashtags")} selected={location === "/hashtags"} href="/hashtags" />
       <NavItem menu={menu} onClick={onClick} itemClassName={itemClassName} title={t("friends.title")} selected={location === "/friends"} href="/friends" />
       <NavItem menu={menu} onClick={onClick} itemClassName={itemClassName} title={t("about.title")} selected={location === "/about"} href="/about" />
+      <NavItem
+        menu={menu}
+        onClick={onClick}
+        itemClassName={itemClassName}
+        title={t("media.title")}
+        selected={location === "/admin/media" || location.startsWith("/admin/media/")}
+        href="/admin/media"
+        when={Boolean(profile?.permission)}
+      />
     </>
   );
 }

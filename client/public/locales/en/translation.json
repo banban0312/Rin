@@ -588,7 +588,7 @@
   },
   "media": {
     "title": "Media Library",
-    "r2_missing": "R2_BUCKET is not bound in this environment. Media staging is unavailable.",
+    "r2_missing": "MEDIA_R2_BUCKET is not bound. Configure MEDIA_R2_BUCKET_NAME in GitHub Variables and redeploy.",
     "upload_title": "Upload to R2",
     "upload_subtitle": "Stage videos or images and get standalone URLs to paste anywhere",
     "drop_hint": "Click or drop videos / images here to upload",
