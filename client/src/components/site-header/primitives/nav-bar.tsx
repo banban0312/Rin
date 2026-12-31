@@ -29,8 +29,8 @@ export function NavBar({
         onClick={onClick}
         itemClassName={itemClassName}
         title={t("media.title")}
-        selected={location === "/admin/media" || location.startsWith("/admin/media/")}
-        href="/admin/media"
+        selected={location === "/media" || location.startsWith("/media/")}
+        href="/media"
         when={Boolean(profile?.permission)}
       />
     </>

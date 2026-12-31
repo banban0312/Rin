@@ -55,6 +55,10 @@ export function AppRoutes() {
         <FriendsPage />
       </AppRoute>
 
+      <AppRoute path="/media" requirePermission>
+        <MediaPage />
+      </AppRoute>
+
       <AppRoute path="/hashtags">
         <HashtagsPage />
       </AppRoute>
@@ -89,10 +93,6 @@ export function AppRoutes() {
 
       <AdminRoute path="/admin/writing/:id" requirePermission title={t("writing")} description={t("admin.writing_description")}>
         {({ id }) => <WritingPage id={tryInt(0, id)} />}
-      </AdminRoute>
-
-      <AdminRoute path="/admin/media" requirePermission title={t("media.title")} description={t("admin.media_description")}>
-        <MediaPage />
       </AdminRoute>
 
       <AppRoute path="/callback">

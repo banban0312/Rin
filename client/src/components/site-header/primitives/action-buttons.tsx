@@ -63,7 +63,7 @@ export function MediaButton({ className, plain = false }: { className?: string; 
 
   return (
     <button
-      onClick={() => setLocation("/admin/media")}
+      onClick={() => setLocation("/media")}
       title={label}
       aria-label={label}
       className={
